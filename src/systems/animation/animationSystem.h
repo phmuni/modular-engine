@@ -403,14 +403,15 @@ private:
 
   // Root motion: what update left for applyRootMotion, by the entity animated
   struct RootMotionRecord {
-    Entity target = -1;      // what it moves
-    glm::vec3 pending{0.0f}; // world space, horizontal, for the next applyRootMotion
-    float pendingYaw = 0.0f; // degrees about the vertical axis
-    float weight = 0.0f;     // how much of the pose is root-motion clips, as of the last update: > 0 is active
-    glm::vec3 applied{0.0f}; // what the last applyRootMotion gave
-    glm::vec3 given{0.0f};   // the `move` it set, to tell whether anyone changed it since
-    bool owns = false;       // it has set the target's `move` and not given it back
-    bool touched = false;    // scratch of update
+    Entity target = -1;       // what it moves
+    glm::vec3 pending{0.0f};  // world space, horizontal, for the next applyRootMotion
+    float pendingTime = 0.0f; // the seconds of the frame that made it
+    float pendingYaw = 0.0f;  // degrees about the vertical axis
+    float weight = 0.0f;      // how much of the pose is root-motion clips, as of the last update: > 0 is active
+    glm::vec3 applied{0.0f};  // what the last applyRootMotion gave
+    glm::vec3 given{0.0f};    // the `move` it set, to tell whether anyone changed it since
+    bool owns = false;        // it has set the target's `move` and not given it back
+    bool touched = false;     // scratch of update
   };
   std::unordered_map<Entity, RootMotionRecord> m_rootMotion;
   // The node of a model whose movement is root motion, by model and the graph's choice (the name or ""), found once;
@@ -425,7 +426,7 @@ private:
   std::map<std::pair<const MeshAnimation *, std::string>, RootNode> m_rootNodes;
   // The channels of a clip that move a node (translation, rotation: the index in the clip's channels, or -1)
   std::map<std::tuple<const AnimationClip *, int>, std::pair<int, int>> m_rootChannels;
-  void handOverRootMotion(Entity entity, const RootExtract &extract);
+  void handOverRootMotion(Entity entity, const RootExtract &extract, float deltaTime);
   const RootNode &rootNodeOf(const MeshAnimation &animation, const std::string &name, uint32_t meshHandle);
   RootSample rootSample(const MeshAnimation &animation, const AnimationClip &clip, int node, float time);
   // How far the root node moved (position, yaw) while the clock of a clip, or of a blend of two (then the times are

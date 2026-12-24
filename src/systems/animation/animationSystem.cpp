@@ -552,7 +552,7 @@ void AnimationSystem::update(float deltaTime) {
     job.posed = advance(entity, 0, animator, *animation, deltaTime, true, job.base,
                         baseEvents.state ? &baseEvents : nullptr, extract.node >= 0 ? &extract : nullptr);
     if (extract.node >= 0 && deltaTime > 0.0f)
-      handOverRootMotion(entity, extract);
+      handOverRootMotion(entity, extract, deltaTime);
     const SpringBones *springs = anySprings ? m_componentManager.tryGet<SpringBones>(entity) : nullptr;
     const bool postPass = !m_overrides.empty() || !m_lookAts.empty() || springs != nullptr;
     if (!job.posed && !hasLayers && !postPass) {
@@ -1561,7 +1561,7 @@ int AnimationSystem::runMachine(Entity entity, AnimationStateMachine &machine, f
   return current;
 }
 
-void AnimationSystem::handOverRootMotion(Entity entity, const RootExtract &extract) {
+void AnimationSystem::handOverRootMotion(Entity entity, const RootExtract &extract, float deltaTime) {
   const Transform *model = m_componentManager.tryGet<Transform>(entity);
   if (extract.weight <= 0.0f || !model)
     return;
@@ -1584,6 +1584,7 @@ void AnimationSystem::handOverRootMotion(Entity entity, const RootExtract &extra
   RootMotionRecord &record = m_rootMotion[entity];
   record.target = target;
   record.pending = world;
+  record.pendingTime = deltaTime;
   record.pendingYaw = glm::degrees(extract.yaw);
   record.weight = extract.weight;
   record.touched = true;
@@ -1602,8 +1603,10 @@ void AnimationSystem::applyRootMotion(float deltaTime) {
     CharacterController *character = m_componentManager.tryGet<CharacterController>(record.target);
     if (record.weight > 0.0f) {
       if (character) {
-        // A velocity for this step, so the capsule collides, climbs and falls as it does for any move
-        character->move = record.pending / deltaTime;
+        // A velocity for this step, so the capsule collides, climbs and falls as it does for any move. Over the time
+        // the clip took to move by that, the last frame's: this frame's may be another, and a clip of an even speed
+        // would go by fits and starts whenever the frames are not all as long
+        character->move = record.pending / (record.pendingTime > 0.0f ? record.pendingTime : deltaTime);
         record.given = character->move;
         record.owns = true;
       } else {

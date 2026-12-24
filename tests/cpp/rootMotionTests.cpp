@@ -11,6 +11,7 @@
 #include "rendering/resources/clipSampling.h"
 #include "rendering/resources/skeletonPose.h"
 #include "systems/animation/animationSystem.h"
+#include "systems/app/timeSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "testing.h"
 #include <memory>
@@ -342,4 +343,31 @@ TEST_CASE(rootmotion_the_knights_dodge_moves_the_capsule_with_the_mesh_on_it) {
     CHECK_NEAR(moved, 1.2f, 0.15f);
     CHECK_EQ(engine.find("Knight Model").animationState(), std::string("locomotion"));
   });
+}
+
+// Frames of uneven lengths, as a display that is not in step with the game gives them: the capsule goes on at the
+// clip's own speed (2 a second) in each of them, instead of by fits and starts
+static void walkInUnevenFrames(Engine &engine, testing::Steps &steps, float shorter, float longer) {
+  Walker walker = makeWalker(engine);
+  walker.model.setParam("mode", Walk);
+  engine.physics().setInterpolation(true);
+  auto last = std::make_shared<glm::vec3>();
+  steps.step(20, []() {});
+  everyFrame(steps, 90, [&engine, walker, last, shorter, longer](int i) {
+    const float length = i % 2 ? shorter : longer;
+    engine.getSystemManager().getSystem<TimeSystem>().setFixedStep(length); // of the next frame
+    const glm::vec3 position = walker.body.position();
+    // What is seen here is the move of the frame before this one, whose length was set two calls ago
+    if (i > 12)
+      CHECK_NEAR(glm::length(position - *last) / length, 2.0f, 0.02f);
+    *last = position;
+  });
+}
+
+TEST_CASE(rootmotion_keeps_its_speed_in_uneven_frames_around_60_a_second) {
+  walkInUnevenFrames(engine, steps, 0.0145f, 0.0188f);
+}
+
+TEST_CASE(rootmotion_keeps_its_speed_in_uneven_frames_around_144_a_second) {
+  walkInUnevenFrames(engine, steps, 0.0045f, 0.0094f);
 }
