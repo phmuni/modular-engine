@@ -1,0 +1,15 @@
+{
+  "format": "keep-scene",
+  "version": 3,
+  "entities": [
+    { "name": "Player", "components": {
+      "Transform": { "scale": [0.8, 0.8, 0.8] },
+      "Model": { "path": "../assets/models/sphere/sphere.obj",
+                 "parts": [{ "part": 0, "color": [0.3, 0.8, 1.0],
+                             "emission": { "color": [0.05, 0.8, 0.9], "strength": 1.5 } }] },
+      "CharacterController": { "radius": 0.5, "height": 1.0 },
+      "Light": { "type": "point", "color": [0.3, 0.8, 1.0], "intensity": 5, "range": 7 },
+      "Player": { "speed": 7, "glow": 1.5 },
+      "Script": { "path": "scripts/player.lua" } } }
+  ]
+}

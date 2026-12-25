@@ -10,7 +10,7 @@
 	color: #a7aab0;
 }
 
-/* The score on the game over screen */
+/* The time on the game over screen */
 .score {
 	margin-bottom: 6dp;
 	font-size: 64dp;

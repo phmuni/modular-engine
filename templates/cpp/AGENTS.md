@@ -21,13 +21,13 @@ what is built, Lua scripts for what reloads while the game runs. Read this file 
     `engine.camera()`, `engine.time()`, `engine.tween()`, `engine.settings()`
   - `src/engine/app.h`: `App`, the callbacks a game overrides; `src/engine/project.h`: `project.json` and `runProject`
   Do not edit the engine from this project.
-- `assets/`: the game's files. All paths in code and data are **relative to `assets/`**: `"prefabs/coin.json"`,
+- `assets/`: the game's files. All paths in code and data are **relative to `assets/`**: `"prefabs/meteor.json"`,
   `"ui/hud.rml"`.
   - `assets/scenes/*.json`: levels (`"format": "keep-scene"`): entities, each with a name and components.
   - `assets/prefabs/*.json`: entities saved to a file, copied in with `engine.spawn("prefabs/x.json", position)`. A
     game component registered in `setup` keeps its fields in them.
   - `assets/ui/*.rml` + `*.rcss`: screens and HUD (RmlUi: HTML-like markup and CSS).
-  - `assets/input.json`: actions and axes ("jump", "moveX") mapped to keys, mouse and gamepad.
+  - `assets/input.json`: actions and axes ("moveX") mapped to keys, mouse and gamepad.
   - Files the editor makes and reads: `assets/materials/*.mat.json`, `*.shadergraph.json` and `*.glsl` (custom surface
     shaders), `assets/animators/*.json` (animation state machines).
 - `assets/scripts/*.lua`: the Lua side. The game script (`game.lua`) runs for the whole game; an entity's script (its

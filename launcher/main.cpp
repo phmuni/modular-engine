@@ -326,7 +326,7 @@ std::string parallelJobs() {
 
 // --- Creating projects (the window and --create share it) ---------------------------------------------------------
 
-enum class ExampleGame { Coins, Aliens, Knight };
+enum class ExampleGame { Dodge, Aliens, Knight };
 
 struct ProjectFiles {
   fs::path engineDir;
@@ -358,12 +358,14 @@ struct ProjectFiles {
   // them), and what all of them get: the Lua API definitions and editor settings (templates/common/lua) and the AI
   // assistants' settings that reach the open editor (templates/common/all). One with C++ has that side over it
   // (templates/cpp), the same that addCpp gives a project later; one without has the runner in bin/. Throws on failure.
-  void create(const Project &project, bool empty = false, ExampleGame example = ExampleGame::Coins) const {
+  void create(const Project &project, bool empty = false, ExampleGame example = ExampleGame::Dodge) const {
     if (empty) {
       copyTemplate("lua", project.path, readKeepList());
       copyTemplate("empty/lua", project.path);
-    } else if (example == ExampleGame::Coins) {
+    } else if (example == ExampleGame::Dodge) {
       copyTemplate("lua", project.path);
+      for (const char *sound : {"sounds/explosion.wav", "sounds/player_hit.wav"})
+        copyAsset(sound, project.path / "assets");
     } else {
       copyExampleGame(project, example);
     }
@@ -371,7 +373,7 @@ struct ProjectFiles {
     copyTemplate("common/all", project.path);
     assignMcpPort(project.path);
     if (project.compiled()) {
-      if (!empty && example == ExampleGame::Coins) {
+      if (!empty && example == ExampleGame::Dodge) {
         copyTemplate("cpp", project.path);
       } else {
         copyTemplate("cpp", project.path, {".gitignore", "AGENTS.md", "CMakeLists.txt"});
@@ -1295,7 +1297,7 @@ private:
     ImGui::TextUnformatted("Start from");
     ImGui::RadioButton("Example game", &m_newContent, 0);
     ImGui::SameLine(160);
-    static const char *const kExamples[] = {"Coin collector", "Space Aliens", "Knight"};
+    static const char *const kExamples[] = {"Dodge", "Space Aliens", "Knight"};
     ImGui::BeginDisabled(m_newContent != 0);
     ImGui::SetNextItemWidth(220);
     ImGui::Combo("##exampleGame", &m_newExample, kExamples, 3);
@@ -1352,7 +1354,7 @@ private:
     return true;
   }
 
-  void finishCreating(const Project &project, bool empty, ExampleGame example = ExampleGame::Coins) {
+  void finishCreating(const Project &project, bool empty, ExampleGame example = ExampleGame::Dodge) {
     try {
       m_files.create(project, empty, example);
     } catch (const std::exception &exception) {
@@ -1536,12 +1538,12 @@ private:
   }
 };
 
-// launcher --create <folder> <lua|cpp> [name] [--empty] [--example coins|aliens|knight]: the same as New project,
+// launcher --create <folder> <lua|cpp> [name] [--empty] [--example dodge|aliens|knight]: the same as New project,
 // from a terminal.
 int createFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
   std::vector<std::string> arguments;
   bool empty = false;
-  ExampleGame example = ExampleGame::Coins;
+  ExampleGame example = ExampleGame::Dodge;
   for (int i = 2; i < argc; ++i) {
     if (std::string(argv[i]) == "--empty") {
       empty = true;
@@ -1551,10 +1553,10 @@ int createFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
         example = ExampleGame::Aliens;
       else if (chosen == "knight")
         example = ExampleGame::Knight;
-      else if (chosen == "coins")
-        example = ExampleGame::Coins;
+      else if (chosen == "dodge")
+        example = ExampleGame::Dodge;
       else {
-        std::fprintf(stderr, "launcher: unknown --example \"%s\" (coins, aliens or knight)\n", chosen.c_str());
+        std::fprintf(stderr, "launcher: unknown --example \"%s\" (dodge, aliens or knight)\n", chosen.c_str());
         return 1;
       }
     } else {
@@ -1563,7 +1565,7 @@ int createFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
   }
   if (arguments.size() < 2 || arguments.size() > 3) {
     std::fprintf(
-        stderr, "usage: launcher --create <folder> <lua|cpp> [name] [--empty] [--example coins|aliens|knight]\n"
+        stderr, "usage: launcher --create <folder> <lua|cpp> [name] [--empty] [--example dodge|aliens|knight]\n"
                 "  --empty: a camera, a light, a sky and a floor with the code stubbed, instead of the example game\n");
     return 1;
   }

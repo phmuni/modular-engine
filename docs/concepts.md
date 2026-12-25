@@ -26,7 +26,7 @@ An entity is a name with components: a `Transform` places it, a `Model` draws it
 | | Use it for |
 | --- | --- |
 | In the editor, saved in a scene | What is always in the level |
-| `engine.spawn("prefabs/coin.json", position)` | Many copies of something you edit once |
+| `engine.spawn("prefabs/meteor.json", position)` | Many copies of something you edit once |
 | `engine.create("Rock", { ... })` | Something simple, built in code |
 
 One unit is a meter, y is up, and angles are in degrees. An entity faces -Z when it is not rotated.

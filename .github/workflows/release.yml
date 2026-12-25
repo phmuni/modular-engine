@@ -69,7 +69,7 @@ jobs:
           ls "$RUNNER_TEMP/SmokeEmpty/bin"
           test -f "$RUNNER_TEMP/SmokeEmpty/assets/scenes/level.json"
           test -f "$RUNNER_TEMP/SmokeEmpty/assets/ui/pauseMenu.rml"
-          test ! -e "$RUNNER_TEMP/SmokeEmpty/assets/prefabs/coin.json"
+          test ! -e "$RUNNER_TEMP/SmokeEmpty/assets/prefabs"
           "$launcher" --create "$RUNNER_TEMP/SmokeEmptyCpp" cpp --empty
           test -f "$RUNNER_TEMP/SmokeEmptyCpp/src/main.cpp"
 

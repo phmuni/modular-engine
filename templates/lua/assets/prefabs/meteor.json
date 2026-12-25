@@ -1,0 +1,17 @@
+{
+  "format": "keep-scene",
+  "version": 3,
+  "entities": [
+    { "name": "Meteor", "components": {
+      "Transform": { "scale": [0.9, 0.9, 0.9] },
+      "Model": { "path": "../assets/models/sphere/sphere.obj",
+                 "parts": [{ "part": 0, "color": [0.4, 0.15, 0.08],
+                             "emission": { "color": [1.0, 0.25, 0.04], "strength": 2 } }] },
+      "RigidBody": { "type": "dynamic", "shape": "sphere" },
+      "Light": { "type": "point", "color": [1.0, 0.45, 0.15], "intensity": 4, "range": 8 },
+      "ParticleEmitter": { "emitRate": 140, "particleLifetime": 0.5, "speed": 0.8, "size": 2.2, "sizeDecay": 0.1,
+                           "gravity": [0, 0, 0], "startColor": [1.0, 0.45, 0.1, 0.8], "endColor": [0.6, 0.05, 0.02, 0] },
+      "Tags": ["meteor"],
+      "Script": { "path": "scripts/meteor.lua" } } }
+  ]
+}

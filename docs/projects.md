@@ -82,12 +82,13 @@ engine**, **Open folder** and **Remove from list**. From a terminal, the same:
 ```bash
 ./bin/launcher/launcher --create ~/Games/Asteroids lua           # or cpp, for C++ + Lua
 ./bin/launcher/launcher --create ~/Games/Asteroids lua --empty   # an empty project
-./bin/launcher/launcher --create ~/Games/Asteroids lua --example aliens   # or knight, coins (the default)
+./bin/launcher/launcher --create ~/Games/Asteroids lua --example aliens   # or knight, dodge (the default)
 python3 tools/new_game.py ~/Games/Asteroids lua                  # the same as --create, building the launcher if needed
 ```
 
-The first example is a small game (walk, jump, push the crates, collect coins) whose level is a scene file you edit in
-the game with `F2`. An **empty project** has a light, a sky and a floor, a camera in the Game layer, a game script with
+The first example is Dodge, the game of the [first-game guide](first-game-lua.md) with a main menu, options and a game
+over screen: meteors fall on an arena, and you last as long as you can. Its level is a scene file you edit in the game
+with `F2`. An **empty project** has a light, a sky and a floor, a camera in the Game layer, a game script with
 its functions stubbed, the input bindings and the pause menu's files (`assets/ui/pauseMenu.rml`, off until the code
 calls `ui.pauseMenu(true)`).
 
@@ -101,7 +102,7 @@ The files come from [`templates/`](../templates), one layer over the other:
 
 `CMakeLists.txt` points at this checkout (`KEEP_DIR`; left empty, the engine is downloaded from GitHub) and builds
 `src/*.cpp` with `keep_add_project()`, which takes the program's name from `project.json`. Either way `bin/` holds `bin/engine-assets` (the engine's shaders, fonts and basic
-models) and SDL's library, asset paths are written relative to `assets/` (`"prefabs/coin.json"`, in C++ and Lua alike),
+models) and SDL's library, asset paths are written relative to `assets/` (`"prefabs/meteor.json"`, in C++ and Lua alike),
 and the folder is the whole game, runnable from anywhere. Every game gets `--edit` (open in the editor),
 `--screenshot`, `--benchmark`, `--deterministic` and `--save-scene` on its command line.
 

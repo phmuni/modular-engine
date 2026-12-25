@@ -11,7 +11,7 @@ are) and gathers dist/keep-<platform>/:
     bin/runner/     the Lua runner, SDL's library and engine-assets (copied into each Lua project)
     bin/runner-player/  the same without the developer's tools, which Export ships to players
     templates/      the project templates
-    examples/assets/  what the example games (Aliens, Knight) are made of
+    examples/assets/  what the example games are made of (of Dodge, whose files are in templates/, only the sounds)
     docs/           the guide and the API reference
     README.md, LICENSE, THIRD_PARTY_LICENSES.txt
 
@@ -36,7 +36,8 @@ ENGINE_DIR = Path(__file__).resolve().parent.parent
 RUN_LEFTOVERS = shutil.ignore_patterns("cache", "layers", ".DS_Store", "*.ini", "*.bmp", "*.log", "*.pdb", "*.ilk")
 
 
-# What the launcher's example games copy from examples/assets (copyExampleGame in launcher/main.cpp)
+# What the launcher's example games copy from examples/assets (create and copyExampleGame in launcher/main.cpp; Dodge
+# has two of the sounds, explosion and player_hit)
 EXAMPLE_ASSETS = ["games/aliens", "games/knight", "models/alien", "models/spaceship", "models/knight",
                   "textures/skybox/space.png"] + [f"sounds/{name}.wav" for name in (
                       "laser", "enemy_shot", "explosion", "player_hit", "music", "ui_click", "ui_hover")]

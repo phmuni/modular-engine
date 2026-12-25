@@ -286,8 +286,9 @@ neither is counted, so a scene with one or two models jumps from 0 to 1. That is
 pulses on its own with an RCSS animation: it looks alive whatever the progress does. Scenes whose models are all loaded
 already switch in the frame they are asked for and never show it.
 
-The example game of a new project uses all of this: `game.lua` (or `main.cpp`) shows the main menu on start, Play starts a thirty second
-round, and the game over screen (`You win!` for all eight coins, `Time's up` otherwise) offers Try again and Main menu.
+The example game of a new project uses all of this: `game.lua` shows the main menu on start, Play starts a round that
+lasts until a meteor hits the player, and the game over screen (`New record!` or `Game over`, with the time) offers Try
+again and Main menu.
 
 ## Player settings
 

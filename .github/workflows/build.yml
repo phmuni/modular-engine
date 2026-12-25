@@ -123,7 +123,7 @@ jobs:
           ls "$RUNNER_TEMP/LuaGame/bin"
           test -f "$RUNNER_TEMP/EmptyLua/assets/scenes/level.json"
           test -f "$RUNNER_TEMP/CppGame/src/main.cpp"
-          test ! -e "$RUNNER_TEMP/EmptyLua/assets/prefabs/coin.json"
+          test ! -e "$RUNNER_TEMP/EmptyLua/assets/prefabs"
 
       - name: Build the C++ game against this checkout
         shell: bash

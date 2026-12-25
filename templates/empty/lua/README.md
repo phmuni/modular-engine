@@ -16,7 +16,8 @@ An empty game on [Keep](https://github.com/phmuni/keep), written in Lua: nothing
   off until `game.lua` calls `ui.pauseMenu(true)`: then `Escape` opens it.
 - `assets/input.json` maps keys and gamepad buttons to the actions and axes the scripts read.
 - `project.json` says where the game starts: its scene, game script and input file, and optionally its window and graphics.
-- `bin/` is the engine's Lua runner, named after the game. To ship the game, copy the whole folder.
+- `bin/` is the engine's Lua runner, named after the game. The launcher's **Export** makes the game to give to
+  players.
 
 Install the **Lua** extension (`sumneko.lua`; VS Code offers it when you open the folder) for autocomplete and type
 hints on the engine's API in your scripts: `.luarc.json` and `types/engine.lua` set it up.

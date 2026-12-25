@@ -2,6 +2,19 @@
 -- Play -> pause menu (Resume, and its Options) -> game over (Try again, Main menu) -> Play again.
 local smoke = dofile(os.getenv("SMOKE_DIR") .. "/common.lua") -- the folder of these scripts, set by smoke_templates.py
 
+-- Saves game.lua as an editor would, and waits until the engine has loaded it again: what the game keeps must survive
+local function saveGameScript(count)
+  local path = package.path:match("^[^?]*") .. "game.lua"
+  local file = assert(io.open(path, "a"))
+  file:write("\nfunction onReload() game.reloads = (game.reloads or 0) + 1 end\n")
+  file:close()
+  for _ = 1, 120 do
+    if game.reloads == count then return end
+    smoke.frames(1)
+  end
+  error("smoke: game.lua was not loaded again after it was saved")
+end
+
 function onStart()
   smoke.run(function()
     -- Main menu, and its Options screen
@@ -9,7 +22,8 @@ function onStart()
     smoke.visitOptions()
     smoke.waitFor("[data-event-click*=play]", "the main menu again")
 
-    -- Start the game: the main menu goes away
+    -- Start the game: the main menu goes away, also when the script was saved while it showed
+    saveGameScript(1)
     smoke.press("play", "Play")
     smoke.gone("[data-event-click*=play]", "the main menu")
 
@@ -23,7 +37,9 @@ function onStart()
     smoke.frames(2)
     smoke.check(not ui.pauseMenu():isOpen(), "the pause menu did not close")
 
-    -- Game over: the clock runs out (time runs fast)
+    saveGameScript(2) -- and in the middle of a round
+
+    -- Game over: a meteor hits the player, who stands still (time runs fast)
     time.setScale(30)
     smoke.waitFor("[data-event-click*=retry]", "the game over screen", 600)
     time.setScale(1)

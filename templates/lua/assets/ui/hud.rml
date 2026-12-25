@@ -1,17 +1,19 @@
 <rml>
 <head>
-  <title>HUD</title>
-  <style>
-    body { font-family: Inter; width: 100%; height: 100%; pointer-events: none; }
-    #panel {
-      display: block; position: absolute; top: 20px; left: 20px; padding: 10px 18px;
-      background-color: rgba(35, 36, 39, 220); border-radius: 8px; color: #a7aab0; font-size: 22px;
-    }
-    #score, #best, #time { font-family: Keep Round; font-weight: bold; color: #f2f2f4; }
-    #best-label, #time-label { margin-left: 14px; color: #a7aab0; }
-  </style>
+	<title>HUD</title>
+	<style>
+		body { width: 100%; height: 100%; font-family: Inter; color: #ffffff; pointer-events: none; }
+		div { display: block; }
+		#clock { position: absolute; top: 28dp; left: 40dp; }
+		#time { font-family: Keep Round; font-size: 56dp; font-weight: bold; font-effect: glow(0dp 8dp 0dp 0dp #33bbff88); }
+		.label { font-size: 14dp; letter-spacing: 3dp; text-transform: uppercase; color: #8fa8d0; }
+	</style>
 </head>
+<!-- What shows while playing. game.lua fills it in by id: ui.text("time", "12.3") -->
 <body>
-  <div id="panel">Coins <span id="score">0</span><span id="best-label">Best <span id="best">0</span></span><span id="time-label">Time <span id="time">30</span></span></div>
+	<div id="clock">
+		<div id="time">0.0</div>
+		<div class="label">Best <span id="best">0.0</span></div>
+	</div>
 </body>
 </rml>

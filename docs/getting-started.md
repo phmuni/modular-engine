@@ -30,7 +30,7 @@ The first build downloads the dependencies and takes several minutes.
 
 Not sure? Take `lua`: [C++ can be added later](projects.md#adding-c-to-a-project), with the game as it is.
 
-Without `--empty` the project starts as a small finished game (walk, jump, collect coins), good for reading.
+Without `--empty` the project starts as a small finished game (Dodge: meteors, menus and a best time), good for reading.
 
 ## 3. Run it
 

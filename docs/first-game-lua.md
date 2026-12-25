@@ -246,8 +246,6 @@ end
 Replace `assets/scripts/game.lua`, the script that runs for the whole game. First, what it makes:
 
 ```lua
-local player
-
 -- A flash and sparks that go away by themselves
 local function burst(position, count)
   local entity = engine.spawn("prefabs/impact.json", position + vec3(0, 0.5, 0))
@@ -272,13 +270,15 @@ end
 local function dropMeteor()
   local x, z = math.random() * 18 - 9, math.random() * 18 - 9
   if math.random() < 0.35 then -- some are aimed, so standing still is no way out
-    x, z = player.position.x, player.position.z
+    x, z = game.player.position.x, game.player.position.z
   end
   engine.spawn("prefabs/meteor.json", vec3(x, 14, z))
 end
 ```
 
 `run` starts a function that can `wait`. It ends by itself if the entity is destroyed first.
+
+The player is kept in `game`, not in a local: saving a script while the game runs loads it again, with its locals gone.
 
 Below it, a round's start and end:
 
@@ -287,8 +287,8 @@ local function startRound()
   for _, entity in ipairs(engine.findTagged("meteor")) do
     entity:destroy()
   end
-  player = engine.spawn("prefabs/player.json", vec3(0, 0.6, 0))
-  camera.follow(player, { offset = vec3(0, 20, 12), smoothing = 0.15, followRotation = false })
+  game.player = engine.spawn("prefabs/player.json", vec3(0, 0.6, 0))
+  camera.follow(game.player, { offset = vec3(0, 20, 12), smoothing = 0.15, followRotation = false })
   game.time = 0
   game.nextMeteor = 0.5
   game.playing = true
@@ -306,8 +306,8 @@ local function endRound()
     save.write()
   end
 
-  burst(player.position, 150).particles.startColor = vec3(0.3, 0.9, 1)
-  player:destroy()
+  burst(game.player.position, 150).particles.startColor = vec3(0.3, 0.9, 1)
+  game.player:destroy()
   sound.play("sounds/player_hit.wav")
   camera.shake(3, 0.6)
   time.setScale(0.2) -- a moment of slow motion, then the panel
@@ -336,7 +336,7 @@ function game.impact(position, radius)
   camera.shake(0.5, 0.2)
   sound.playAt("sounds/explosion.wav", position, 0.5, 0.8 + math.random() * 0.4)
 
-  if game.playing and vec3.distance(player.position, position) < radius then
+  if game.playing and vec3.distance(game.player.position, position) < radius then
     game.hit = true
   end
 end

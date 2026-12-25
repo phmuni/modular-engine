@@ -8,13 +8,13 @@ compiled: `bin/` holds the engine's runner, which plays this folder. Read this f
 - `project.json`: where the game starts. `"scene"` (the first scene), `"script"` (the game script), `"game"` (the Game
   layer, a scene that stays loaded across `engine.loadScene`), `"input"` (key bindings), optional `"window"` and
   `"graphics"`. All paths in it and everywhere else are **relative to `assets/`**: `"scripts/game.lua"`,
-  `"prefabs/coin.json"`.
+  `"prefabs/meteor.json"`.
 - `assets/scripts/*.lua`: behavior. The game script runs for the whole game; an entity's script (its `Script`
   component) runs for that entity.
 - `assets/scenes/*.json`: levels (`"format": "keep-scene"`): entities, each with a name and components.
 - `assets/prefabs/*.json`: entities saved to a file, copied in with `engine.spawn("prefabs/x.json", position)`.
 - `assets/ui/*.rml` + `*.rcss`: screens and HUD (RmlUi: HTML-like markup and CSS).
-- `assets/input.json`: actions and axes ("jump", "moveX") mapped to keys, mouse and gamepad.
+- `assets/input.json`: actions and axes ("moveX") mapped to keys, mouse and gamepad.
 - Other files the editor makes and reads: `assets/materials/*.mat.json` (materials), `*.shadergraph.json` and `*.glsl`
   (custom surface shaders), `assets/animators/*.json` (animation state machines).
 - `types/engine.lua`: **the complete Lua API** (every function, field and callback, with types and notes). It is
