@@ -6,6 +6,10 @@
 #include <nlohmann/json.hpp>
 
 bool JsonFile::write(const std::string &diskPath, const nlohmann::json &data) {
+  return writeText(diskPath, data.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) + '\n');
+}
+
+bool JsonFile::writeText(const std::string &diskPath, const std::string &text) {
   namespace fs = std::filesystem;
   std::error_code ec;
   const fs::path target(diskPath);
@@ -14,7 +18,7 @@ bool JsonFile::write(const std::string &diskPath, const nlohmann::json &data) {
   const std::string tmp = diskPath + ".tmp";
   {
     std::ofstream out(tmp, std::ios::binary);
-    if (!out || !(out << data.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) << '\n')) {
+    if (!out || !(out << text)) {
       LOG_W("[File] Cannot write %s", diskPath.c_str());
       fs::remove(tmp, ec);
       return false;

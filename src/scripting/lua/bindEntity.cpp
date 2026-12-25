@@ -509,6 +509,41 @@ void LuaBindings::bindEntity() {
       },
       "distanceTo", &GameEntity::distanceTo,
 
+      // Behavior trees (docs/ai.md): the file, whether it runs, and what the entity remembers
+      "setBehavior", &GameEntity::setBehavior,
+      "behavior", &GameEntity::behavior,
+      "enableBehavior", &GameEntity::enableBehavior,
+      "behaviorEnabled", &GameEntity::behaviorEnabled,
+      "memory", [this](const GameEntity &e, const std::string &name) {
+        return std::visit(
+            [this](const auto &value) -> sol::object {
+              using Value = std::decay_t<decltype(value)>;
+              if constexpr (std::is_same_v<Value, std::monostate>)
+                return sol::lua_nil;
+              else if constexpr (std::is_same_v<Value, BehaviorEntity>)
+                return host.entityObject(engine.entity(value.id));
+              else
+                return sol::make_object(lua, value);
+            },
+            e.memory(name));
+      },
+      "setMemory", [](GameEntity &e, const std::string &name, const sol::object &value) {
+        BehaviorValue given;
+        if (value.get_type() == sol::type::boolean)
+          given = value.as<bool>();
+        else if (value.get_type() == sol::type::number)
+          given = value.as<float>();
+        else if (value.get_type() == sol::type::string)
+          given = value.as<std::string>();
+        else if (value.is<glm::vec3>())
+          given = value.as<glm::vec3>();
+        else if (value.is<GameEntity>())
+          given = BehaviorEntity{value.as<GameEntity>().id()};
+        else if (value.valid() && value != sol::lua_nil)
+          throw sol::error("setMemory: the value must be a boolean, a number, a string, a vec3, an entity or nil");
+        return e.setMemory(name, given);
+      },
+
       // The collision layer, by name (see physics.addLayer); also settable in engine.create
       "layer", sol::property(&GameEntity::layer, &GameEntity::setLayer),
 

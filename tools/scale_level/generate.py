@@ -347,14 +347,17 @@ class Area:
         k = 2.0 if boss else 1.0
         for i, (px, pz) in enumerate(points):
             self.add(f"{name} point {i}", {"Transform": {"position": [px, y, pz]}})
-        properties = {"patrol": ", ".join(f"{name} point {i}" for i in range(len(points))), "tint": tint}
+        properties = {"tint": tint}
+        values = {"patrol": ", ".join(f"{name} point {i}" for i in range(len(points)))}
         if boss:
-            properties.update(hitsToDie=40, attackRange=2.6, sightRange=30, chaseSpeed=3.0, attackDamage=40)
+            properties.update(hitsToDie=40, attackDamage=40)
+            values.update(attackRange=2.6, sightRange=30, chaseSpeed=3.0)
         height = 1.8 * k
         body = self.add(name, {
             "Hurtboxes": {"scale": 1.0}, "Transform": {"position": [x, y + height / 2 + 0.05, z]},
             "CharacterController": {"radius": 0.35 * k, "height": height},
             "NavAgent": {"maxSpeed": 3.0 if boss else 2.4, "stoppingDistance": 0.4}, "Tags": ["enemy"],
+            "Behavior": {"path": "games/knight/ai/enemy.behavior.json", "values": values},
             "Script": {"path": "games/knight/scripts/enemy_knight.lua", "properties": properties}})
         s = [0.8 * k] * 3
         model = self.add(name + " Model", {

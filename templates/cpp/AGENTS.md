@@ -30,7 +30,8 @@ what is built, Lua scripts for what reloads while the game runs. Read this file 
     same files, and a running game reads them again when they are saved.
   - `assets/input.json`: actions and axes ("moveX") mapped to keys, mouse and gamepad.
   - Files the editor makes and reads: `assets/materials/*.mat.json`, `*.shadergraph.json` and `*.glsl` (custom surface
-    shaders), `assets/animators/*.json` (animation state machines).
+    shaders), `assets/animators/*.json` (animation state machines), `assets/ai/*.behavior.json` (behavior trees: what a
+    character does and when; its script's `behavior` table, or `engine.registerAction`, has the actions they call).
 - `assets/scripts/*.lua`: the Lua side. The game script (`game.lua`) runs for the whole game; an entity's script (its
   `Script` component) runs for that entity. Saving a script reloads it without a rebuild. C++ hands functions to the
   scripts through `engine.scripts().lua()` (sol2; see `src/main.cpp`).

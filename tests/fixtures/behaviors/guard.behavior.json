@@ -1,0 +1,56 @@
+{
+  "format": "keep-behavior",
+  "root": {
+    "type": "selector",
+    "children": [
+      {
+        "type": "sequence",
+        "children": [
+          {
+            "type": "condition",
+            "name": "isHurt",
+            "with": "badly"
+          },
+          {
+            "type": "action",
+            "name": "flee"
+          }
+        ]
+      },
+      {
+        "type": "sequence",
+        "children": [
+          {
+            "type": "near",
+            "target": "prey",
+            "distance": "$reach"
+          },
+          {
+            "type": "action",
+            "name": "strike",
+            "with": "$weapon",
+            "finish": true
+          }
+        ]
+      },
+      {
+        "type": "sequence",
+        "children": [
+          {
+            "type": "near",
+            "target": "prey",
+            "distance": 6
+          },
+          {
+            "type": "action",
+            "name": "stalk"
+          }
+        ]
+      },
+      {
+        "type": "action",
+        "name": "rest"
+      }
+    ]
+  }
+}

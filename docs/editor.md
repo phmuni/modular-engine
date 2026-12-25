@@ -184,7 +184,7 @@ by how long a listing takes); nothing is read while it is closed or the editor i
 | Do this | To get |
 |---|---|
 | Drag a model or a prefab into the view | It is placed at the surface under the cursor (its lowest point on it), selected, as one undo step |
-| Drag a script or a sound onto an entity (in the view, or its row in the Scene Explorer) | It gets that `Script` (replacing one, keeping its property values) or `AudioSource` |
+| Drag a script, a sound or a behavior tree onto an entity (in the view, or its row in the Scene Explorer) | It gets that `Script` (replacing one, keeping its property values), `AudioSource` or `Behavior` |
 | Select a model in the scene and press **Show in Assets** (Properties, Model section) | Its file is shown here, open on its materials |
 | Click a model's arrow | It opens on its materials, each with its preview |
 | Drag a material onto a model in the view (`Shift`: every part), or onto a part's Material field | The part under the cursor uses it. One from inside a model becomes a file beside that model first, with its textures (see [Material files](materials.md#material-files)) |
@@ -192,6 +192,7 @@ by how long a listing takes); nothing is read while it is closed or the editor i
 | Double-click a model or a prefab | It is placed in front of the camera |
 | Double-click a script | It opens in the system's editor for `.lua` files |
 | Double-click a `.rml`, or **Create > UI** | It opens in the [UI Editor](ui.md#the-ui-editor) |
+| Double-click a `.behavior.json`, or **Create > Behavior Tree** | It opens in the [Behavior Tree](ai.md#the-editor) window |
 | Drop files or folders from the Finder or Explorer onto the window | They are copied into the folder open in Assets (a `.gltf` or `.obj` into a folder of its own with its buffers, `.mtl` and textures; an `.fbx` as a `.glb` made from it: see [FBX files](#fbx-files) below); the same file is not copied twice, another with the same name becomes "<name> 2", and a model or prefab dropped on the Game view is also placed there |
 | Right-click | Reveal in file manager, Copy relative path (`prefabs/coin.json`, as games write it), and **Select instances** for a prefab |
 
@@ -203,7 +204,7 @@ and the rest follow as one body around it; only roots move, so a parent and its 
 Solid act on one entity). Duplicate, copy, paste and delete (`Ctrl` + `D`, `C`, `V`, `Delete`) work on the whole selection
 as one undo step, and every selected entity gets its outline (the primary's brighter).
 
-**Unsaved work.** Closing the window with a scene, material, ragdoll, Animator, shader graph or UI document not saved asks first
+**Unsaved work.** Closing the window with a scene, material, ragdoll, Animator, shader graph, UI document or behavior tree not saved asks first
 ("Quit without saving?").
 
 ### FBX files

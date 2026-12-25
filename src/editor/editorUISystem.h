@@ -6,6 +6,7 @@
 #include "editor/animatorWindow.h"
 #include "editor/assetBrowser.h"
 #include "editor/assetHistory.h"
+#include "editor/behaviorWindow.h"
 #include "editor/componentHandles.h"
 #include "editor/editorView.h"
 #include "editor/frameStats.h"
@@ -208,6 +209,11 @@ public:
   void openUi(const std::string &asset) { m_ui.open(asset); }
   void closeUi(Engine &engine) { m_ui.close(engine); }
   UiWindow &uiWindow() { return m_ui; }
+
+  // The Behavior Tree window (editor/behaviorWindow.h)
+  void openBehavior(Engine &engine, const std::string &asset) { m_behavior.open(engine, asset); }
+  void closeBehavior(Engine &engine) { m_behavior.close(engine); }
+  BehaviorWindow &behaviorWindow() { return m_behavior; }
 
   // The Shader Graph window (editor/shaderGraphWindow.h)
   void openShaderGraph(Engine &engine, const std::string &asset) { m_shaderGraph.open(engine, asset); }
@@ -494,6 +500,7 @@ private:
   AnimatorWindow m_animator{m_assetHistory};
   ShaderGraphWindow m_shaderGraph{*this, m_assetHistory, m_assets};
   UiWindow m_ui{*this, m_assetHistory};
+  BehaviorWindow m_behavior{*this, m_assetHistory};
   // Edit in viewport (the Joint section; editor/jointEditor.cpp): the joint's handles replace the entity's gizmo
   bool m_jointEdit = false;
   enum class JointHandle { Anchor, TargetAnchor, Axis };

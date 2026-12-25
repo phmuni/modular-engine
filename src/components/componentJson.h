@@ -7,6 +7,7 @@
 #include "components/animationStateMachine.h"
 #include "components/animator.h"
 #include "components/audioSource.h"
+#include "components/behavior.h"
 #include "components/camera.h"
 #include "components/cameraRig.h"
 #include "components/characterController.h"
@@ -221,35 +222,52 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Joint, type, target, anchor, tar
                                                 springFrequency, springDamping, collideConnected, secondaryAxis,
                                                 linearX, linearY, linearZ, angularX, angularY, angularZ, linearMin,
                                                 linearMax, angularMin, angularMax, breakForce, breakTorque)
-// Property overrides by name, as plain JSON values: {"path": "scripts/player.lua", "properties": {"speed": 8}}.
-// A vec3 is an array, so a color reads [1, 0.8, 0.2].
+// Values by name, as plain JSON ones under `key`, which is left out when there are none. A vec3 is an array, so a color
+// reads [1, 0.8, 0.2].
+inline void scriptValuesToJson(nlohmann::json &j, const char *key, const std::map<std::string, ScriptValue> &values) {
+  if (values.empty())
+    return;
+  nlohmann::json written = nlohmann::json::object();
+  for (const auto &entry : values) { // not a structured binding: lambdas capture those only from C++20
+    const std::string &name = entry.first;
+    std::visit([&](const auto &v) { written[name] = v; }, entry.second);
+  }
+  j[key] = written;
+}
+inline void scriptValuesFromJson(const nlohmann::json &j, const char *key, std::map<std::string, ScriptValue> &values) {
+  values.clear();
+  auto written = j.find(key);
+  if (written == j.end() || !written->is_object())
+    return;
+  for (const auto &[name, value] : written->items()) {
+    if (value.is_boolean())
+      values[name] = value.get<bool>();
+    else if (value.is_number())
+      values[name] = value.get<float>();
+    else if (value.is_string())
+      values[name] = value.get<std::string>();
+    else if (value.is_array() && value.size() == 3)
+      values[name] = value.get<glm::vec3>();
+  }
+}
+// {"path": "scripts/player.lua", "properties": {"speed": 8}}
 inline void to_json(nlohmann::json &j, const Script &script) {
   j = nlohmann::json{{"path", script.path}};
-  if (script.properties.empty())
-    return;
-  nlohmann::json properties = nlohmann::json::object();
-  for (const auto &entry : script.properties) { // not a structured binding: lambdas capture those only from C++20
-    const std::string &name = entry.first;
-    std::visit([&](const auto &v) { properties[name] = v; }, entry.second);
-  }
-  j["properties"] = properties;
+  scriptValuesToJson(j, "properties", script.properties);
 }
 inline void from_json(const nlohmann::json &j, Script &script) {
   script.path = j.value("path", std::string());
-  script.properties.clear();
-  auto properties = j.find("properties");
-  if (properties == j.end() || !properties->is_object())
-    return;
-  for (const auto &[name, value] : properties->items()) {
-    if (value.is_boolean())
-      script.properties[name] = value.get<bool>();
-    else if (value.is_number())
-      script.properties[name] = value.get<float>();
-    else if (value.is_string())
-      script.properties[name] = value.get<std::string>();
-    else if (value.is_array() && value.size() == 3)
-      script.properties[name] = value.get<glm::vec3>();
-  }
+  scriptValuesFromJson(j, "properties", script.properties);
+}
+// {"path": "ai/guard.behavior.json", "enabled": true, "values": {"patrol": "PostA, PostB"}}
+inline void to_json(nlohmann::json &j, const Behavior &behavior) {
+  j = nlohmann::json{{"path", behavior.path}, {"enabled", behavior.enabled}};
+  scriptValuesToJson(j, "values", behavior.values);
+}
+inline void from_json(const nlohmann::json &j, Behavior &behavior) {
+  behavior.path = j.value("path", std::string());
+  behavior.enabled = j.value("enabled", true);
+  scriptValuesFromJson(j, "values", behavior.values);
 }
 
 // Just the list: "Tags": ["enemy", "flying"]

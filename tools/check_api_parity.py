@@ -41,7 +41,8 @@ FACADES = {
 }
 
 # Classes named Game... that are not facades of the game API
-NOT_FACADES = {"GameUISystem", "GameProgress"}  # GameProgress: the save slots, reached through GameSave::slots()
+# GameProgress: the save slots, reached through GameSave::slots(). GameBehaviors: what behavior trees ask of the game.
+NOT_FACADES = {"GameUISystem", "GameProgress", "GameBehaviors"}
 
 # Bound under another Lua name: (class, method) -> the Lua name
 ALIASES = {
@@ -152,6 +153,8 @@ ENGINE_C_PLUS_PLUS_ONLY = {
     "activeCamera": "raw Camera; the Lua camera table",
     "getSceneSerializer": "C++ game components in scene files",
     "registerComponent": "C++ game components (Lua games use fields on the entity)",
+    "registerAction": "behavior trees call the functions of a Lua script's `behavior` table",
+    "registerCondition": "behavior trees call the functions of a Lua script's `behavior` table",
     # Templates and ECS access by type
     "get": "template over C++ component types",
     "tryGet": "template over C++ component types",

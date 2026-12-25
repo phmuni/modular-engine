@@ -4,6 +4,7 @@
 
 #include "components/animationStateMachine.h"
 #include "components/audioSource.h"
+#include "components/behavior.h"
 #include "components/camera.h"
 #include "components/cameraRig.h"
 #include "components/characterController.h"
@@ -205,6 +206,8 @@ bool GameEntity::has(std::string_view component) const {
     return m_engine->has<NavAgent>(m_id);
   if (component == "NavLink")
     return m_engine->has<NavLink>(m_id);
+  if (component == "Behavior")
+    return m_engine->has<Behavior>(m_id);
   if (component == "Collision")
     return m_engine->has<Collision>(m_id);
   if (component == "ParticleEmitter")

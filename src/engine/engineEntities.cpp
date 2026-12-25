@@ -272,6 +272,8 @@ GameEntity Engine::create(std::string_view name, const EntityDesc &desc) {
     builder.withModelCollision();
   if (!desc.script.empty())
     builder.withScript(desc.script);
+  if (!desc.behavior.empty())
+    builder.withComponent<Behavior>(desc.behavior);
   if (desc.socket)
     builder.withSocket(desc.socket->target, desc.socket->bone);
   GameEntity created(*this, builder.build());

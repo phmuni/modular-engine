@@ -60,13 +60,14 @@ void EditorUISystem::dragToParent(Engine &engine, SystemManager &systemManager, 
       if (dragged != entity && reparentAllowed(engine, dragged, entity))
         systemManager.getSystem<TransformSystem>().setParent(componentManager, dragged, entity);
     }
-    // A script, sound, model or animator from the asset browser goes onto the entity
+    // A script, sound, model, animator or behavior tree from the asset browser goes onto the entity
     const ImGuiPayload *asset = ImGui::GetDragDropPayload();
     if (asset && asset->IsDataType(AssetBrowser::kPayload) && asset->Data) {
       const std::string path = static_cast<const char *>(asset->Data);
       const AssetBrowser::Kind kind = AssetBrowser::classify(path);
       if ((kind == AssetBrowser::Kind::Script || kind == AssetBrowser::Kind::Sound ||
-           kind == AssetBrowser::Kind::Model || kind == AssetBrowser::Kind::Animator) &&
+           kind == AssetBrowser::Kind::Model || kind == AssetBrowser::Kind::Animator ||
+           kind == AssetBrowser::Kind::Behavior) &&
           ImGui::AcceptDragDropPayload(AssetBrowser::kPayload)) {
         engine.editing().beginCheckpoint();
         assignAssetToEntity(engine, componentManager, entity, path);

@@ -239,6 +239,7 @@ void EditorUISystem::buildDefaultLayout(ImGuiID dockSpace, float width, float he
   ImGui::DockBuilderDockWindow("Profiler", bottom); // a tab beside Assets, until it is opened
   ImGui::DockBuilderDockWindow("Animator", bottom); // likewise
   ImGui::DockBuilderDockWindow("Shader Graph", bottom);
+  ImGui::DockBuilderDockWindow("Behavior Tree", bottom);
   ImGui::DockBuilderDockWindow(kGamePanel, center);
   ImGui::DockBuilderFinish(dockSpace);
 }
@@ -478,6 +479,10 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     m_ui.draw(engine, m_uiScale);
   else
     m_ui.releaseKeys();
+  if (panels)
+    m_behavior.draw(engine, m_uiScale);
+  else
+    m_behavior.releaseKeys();
   renderPlayToolbar(engine, systemManager);
   m_gizmo.newFrame();
   m_gizmo.updateBodyGrab(engine, m_viewForEditor);

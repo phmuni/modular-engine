@@ -8,6 +8,7 @@
 #include "components/particleEmitter.h"
 #include "components/rigidBody.h"
 #include "editor/editorUISystem.h"
+#include "engine/gameBehaviors.h"
 #include "engine/gameProgress.h"
 #include "engine/loadingScreen.h"
 #include "engine/menu.h"
@@ -22,6 +23,7 @@
 #include "rendering/resources/material.h"
 #include "rendering/resources/shaderCache.h"
 #include "scripting/scriptSystem.h"
+#include "systems/ai/behaviorSystem.h"
 #include "systems/animation/animationGraph.h"
 #include "systems/animation/animationSystem.h"
 #include "systems/app/cameraSystem.h"
@@ -366,6 +368,12 @@ void Engine::updateGame() {
   if (!m_editing.isFrozen()) {
     PROFILE_SCOPE("scripts");
     m_systemManager.getSystem<ScriptSystem>().update(timeSystem.getDeltaTime());
+  }
+  // Behavior trees after the scripts, which prepare what they ask for and are asked by them
+  behaviorSystem().reloadChanged(timeSystem.getUnscaledDeltaTime());
+  if (!m_editing.isFrozen()) {
+    PROFILE_SCOPE("behaviors");
+    behaviorSystem().update(timeSystem.getDeltaTime());
   }
 }
 
@@ -714,6 +722,18 @@ PhysicsSystem &Engine::physicsSystem() { return m_systemManager.getSystem<Physic
 
 NavigationSystem &Engine::navigationSystem() { return m_systemManager.getSystem<NavigationSystem>(); }
 
+BehaviorSystem &Engine::behaviorSystem() { return m_systemManager.getSystem<BehaviorSystem>(); }
+
+void Engine::registerAction(const std::string &name,
+                            std::function<BehaviorStatus(GameEntity &, const BehaviorCall &)> action) {
+  m_behaviors->addAction(name, std::move(action));
+}
+
+void Engine::registerCondition(const std::string &name,
+                               std::function<bool(GameEntity &, const std::string &)> condition) {
+  m_behaviors->addCondition(name, std::move(condition));
+}
+
 ScriptSystem &Engine::scripts() { return m_systemManager.getSystem<ScriptSystem>(); }
 
 bool Engine::isToggled(Toggle toggle) { return m_systemManager.getSystem<StateSystem>().isToggled(toggle); }
@@ -912,6 +932,9 @@ void Engine::registerSystems() {
       m_componentManager, m_systemManager.getSystem<ResourceSystem>(), m_systemManager.getSystem<PhysicsSystem>(),
       m_systemManager.getSystem<AnimationSystem>(), m_systemManager.getSystem<TransformSystem>());
   m_systemManager.insert<ScriptSystem>(*this);
+  auto behaviors = std::make_unique<GameBehaviors>(*this);
+  m_behaviors = behaviors.get();
+  m_systemManager.insert<BehaviorSystem>(m_componentManager, std::move(behaviors));
   // What an entity's script opened goes with it
   m_systemManager.getSystem<SceneSystem>().setOnDestroy([this](Entity entity) { scripts().entityDestroyed(entity); });
   m_systemManager.insert<StreamingSystem>(*this);

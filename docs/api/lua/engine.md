@@ -25,6 +25,7 @@ Options for engine.create. Everything is optional.
 | `springBones` | `SpringBonesOptions` (optional) | Adds spring bone chains and colliders to an animated model |
 | `socket` | `SocketOptions` (optional) | Follows a bone of another entity's skeleton; `position`, `rotation` and `scale` are then relative to the bone |
 | `script` | `string` (optional) | Script path relative to assets/ ("scripts/coin.lua") |
+| `behavior` | `string` (optional) | Behavior tree that decides what it does, relative to assets/ ("ai/guard.behavior.json") |
 | `tags` | `string[]` (optional) | Tags to give it, e.g. {"enemy"} |
 | `layer` | `string` (optional) | Collision layer of its body, character and collision box: "default", "static", "player", "enemy", "projectile", "trigger", or one from physics.addLayer. Defaults to "default" |
 | `character` | `CharacterOptions\|boolean` (optional) | A walking character (true for the defaults); it is its own physics body, so it replaces `body`. Its position is the capsule's middle |

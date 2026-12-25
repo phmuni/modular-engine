@@ -82,10 +82,10 @@ entities' own bodies and sensors are skipped). In the C++ API: `GameEntity::move
 `agentVelocity`, `setAgentSpeed`, `canSee(target, SightOptions)`, `distanceTo`, and `NavAgent` on `EntityDesc::agent`.
 
 [`examples/assets/games/knight/scenes/character.json`](../examples/assets/games/knight/scenes/character.json) has three enemy knights on top of the
-[animation example](animation.md#animation-layers), with [`examples/assets/games/knight/scripts/enemy_knight.lua`](../examples/assets/games/knight/scripts/enemy_knight.lua) as the base to copy:
-a small state machine in Lua (patrol between waypoints named in a `patrol` property, notice the knight with `canSee` or by
-being hit, chase with `moveTo` a few times a second, swing when in reach, give up after `loseTime` out of sight). The
-engine walks and sees; the decisions are the script's. The enemies swing with the animation's `damage` window
+[animation example](animation.md#animation-layers), a base to copy. What they do is a [behavior tree](ai.md),
+[`enemy.behavior.json`](../examples/assets/games/knight/ai/enemy.behavior.json): walk between the waypoints named in each one's `patrol`,
+notice the knight by seeing it or being hit, go after it, swing when in reach, give up after `loseTime` out of sight. The blow itself is in
+[`enemy_knight.lua`](../examples/assets/games/knight/scripts/enemy_knight.lua). The enemies swing with the animation's `damage` window
 and hurt through the player's own `takeDamage` field: [`knight.lua`](../examples/assets/games/knight/scripts/knight.lua) keeps the health (a bar
 in [`examples/assets/games/knight/ui/hud.rml`](../examples/assets/games/knight/ui/hud.rml)), takes no damage from an enemy in front of the raised shield
 (right mouse button) nor during the dodge's `invulnerable` window (Q), flinches with the `hit` layer, goes limp (a [ragdoll](characters.md#ragdoll), pushed away from the enemy) at

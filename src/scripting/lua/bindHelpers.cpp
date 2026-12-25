@@ -322,6 +322,7 @@ EntityDesc LuaBindings::entityDesc(const sol::optional<sol::table> &options) {
     desc.springBones = springBones(sb.as<sol::table>());
   }
   desc.script = fieldOr<std::string>(o, "script", "");
+  desc.behavior = fieldOr<std::string>(o, "behavior", "");
   desc.layer = fieldOr<std::string>(o, "layer", "");
   // character = true for the defaults, or { radius, height, maxSlope, stepHeight } (every field optional)
   if (const sol::optional<sol::table> character = o["character"]) {

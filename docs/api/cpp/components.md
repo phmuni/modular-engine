@@ -116,6 +116,17 @@ float rolloff = 1.0f;
 uint32_t voice = 0; // owned by AudioSystem
 ```
 
+## Behavior
+
+A behavior tree that decides what the entity does (see systems/ai/behaviorTree.h and docs/ai.md): the file, and this entity's own values for the ones the tree reads by name ("$speed"). Where the tree is, and what it remembers, live in the BehaviorSystem and are not saved.
+
+```cpp
+std::string path; // relative to the assets folder: "ai/guard.behavior.json"
+bool enabled = true;
+// What its memory starts with
+std::map<std::string, ScriptValue> values;
+```
+
 ## Camera
 
 Camera component data for view and projection.

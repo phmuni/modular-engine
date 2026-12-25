@@ -1,0 +1,22 @@
+{
+  "format": "keep-behavior",
+  "root": {
+    "type": "sequence",
+    "children": [
+      {
+        "type": "patrol",
+        "points": "$round",
+        "speed": 4
+      },
+      {
+        "type": "set",
+        "key": "rounds",
+        "value": "$place"
+      },
+      {
+        "type": "wait",
+        "seconds": 0.1
+      }
+    ]
+  }
+}

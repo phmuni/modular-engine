@@ -1,0 +1,16 @@
+{
+  "format": "keep-behavior",
+  "root": {
+    "type": "parallel",
+    "children": [
+      {
+        "type": "condition",
+        "name": "isAwake"
+      },
+      {
+        "type": "action",
+        "name": "count"
+      }
+    ]
+  }
+}

@@ -48,6 +48,14 @@ An animation event of the entity's state machine (see docs/animation.md of the e
 
 The entity, a NavAgent, came to a NavLink and leaves the ground (`phase` "start"), or is over it ("end"): play the animation here. `link` is the link's entity, nil if it is gone. Over a `manual` link the script sets self.position from "start" on (neither gravity nor `move` moves it), and calls self:finishNavLink() when it is there.
 
+### `behavior`
+
+The functions that the Action and Condition nodes of the entity's behavior tree call, by name (see docs/ai.md of the engine): `function behavior.swing(self, with)`, where `with` is the node's text. An action runs as a coroutine, so it may wait(); it worked unless it returns false. A condition answers at once, true or false.
+
+### `onActionStopped(self: Entity, name: string)`
+
+An action of the entity's behavior tree was interrupted before it ended: undo here what it left half done.
+
 ### `onMenuOpened(menu: string)`
 
 Game script only: a menu (ui.menu, the pause menu too, named "pause") opened.

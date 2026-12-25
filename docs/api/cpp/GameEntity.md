@@ -148,7 +148,7 @@ bool hasScript() const;
 
 ### `has`
 
-Whether it has the component: an engine one ("Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator", "AnimationStateMachine", "Script", "Transform", "AudioSource", "Skybox", "Collision", "ParticleEmitter", "Trail", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent", "NavLink", "Hitbox", "Hurtboxes", "Ragdoll", "SpringBones", "Parent") or a game component registered with Engine::registerComponent, by its name
+Whether it has the component: an engine one ("Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator", "AnimationStateMachine", "Script", "Transform", "AudioSource", "Skybox", "Collision", "ParticleEmitter", "Trail", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent", "NavLink", "Hitbox", "Hurtboxes", "Ragdoll", "SpringBones", "Behavior", "Parent") or a game component registered with Engine::registerComponent, by its name
 
 ```cpp
 bool has(std::string_view component) const;
@@ -449,6 +449,26 @@ GameEntity navLink() const;
 bool finishNavLink();
 ```
 
+### `setBehavior`, `behavior`, `enableBehavior`, `behaviorEnabled`
+
+Behavior tree (docs/ai.md): the file that decides what it does ("ai/guard.behavior.json"; "" takes it off). Another file, or enableBehavior(false), ends what it was doing, telling its actions; enabled again, it begins from the root. Its memory stays through both.
+
+```cpp
+void setBehavior(const std::string &path);
+std::string behavior() const;
+void enableBehavior(bool enabled);
+bool behaviorEnabled() const;
+```
+
+### `memory`, `setMemory`
+
+What its tree reads as "$name" and its `check` and `set` nodes use: a boolean, a number, a text, a place or an entity (BehaviorEntity); nothing (std::monostate) forgets it, and is what an entity that is gone reads as. False, with a warning, without a Behavior.
+
+```cpp
+BehaviorValue memory(const std::string &name) const;
+bool setMemory(const std::string &name, const BehaviorValue &value);
+```
+
 ### `canSee`
 
 Sight: whether the target is within `range` and inside the field of view around where this entity faces (its yaw), and nothing blocks the line from its eye to the target's position: a physics raycast that ignores both entities' own bodies and sensors, so walls, floors and crates block it. The check is kept for a moment for the editor's "Show agents" view.
@@ -696,6 +716,7 @@ std::vector<std::string> components;
 // The collision layer of its body, character and collision box (see CollisionLayers); empty: "default"
 std::string layer;
 std::string script; // a Lua script, relative to assets/ ("scripts/coin.lua")
+std::string behavior; // a behavior tree, relative to assets/ (see GameEntity::setBehavior)
 std::vector<std::string> tags; // see GameEntity::addTag
 ```
 

@@ -148,6 +148,18 @@ void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManag
     setStatus("Created " + created);
     return;
   }
+  if (event.type == AssetBrowser::Event::Type::CreateBehavior) {
+    const std::string created = BehaviorWindow::createFile(event.path);
+    if (created.empty()) {
+      setStatus("Could not create a behavior tree", true);
+      return;
+    }
+    m_assets.refresh();
+    m_assets.reveal(created);
+    openBehavior(engine, created);
+    setStatus("Created " + created);
+    return;
+  }
   if (event.type == AssetBrowser::Event::Type::CreateShaderGraph) {
     const std::string created = createShaderGraphFile(event.path);
     if (!created.empty()) {
@@ -205,6 +217,9 @@ void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManag
   case Kind::Animator:
     openAnimator(event.path, -1);
     break;
+  case Kind::Behavior:
+    openBehavior(engine, event.path);
+    break;
   case Kind::Shader:
     if (isShaderGraphPath(event.path))
       openShaderGraph(engine, event.path);
@@ -257,6 +272,9 @@ bool EditorUISystem::assignAssetToEntity(Engine &engine, ComponentManager &compo
     return true;
   case AssetBrowser::Kind::Animator:
     engine.entity(entity).setAnimator(asset); // an animation state machine dropped on a character
+    return true;
+  case AssetBrowser::Kind::Behavior:
+    engine.entity(entity).setBehavior(asset);
     return true;
   case AssetBrowser::Kind::Model: {
     if (!componentManager.has<Transform>(entity))

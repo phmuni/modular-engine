@@ -49,6 +49,7 @@ const std::vector<std::string> &builtInComponentNames() {
                                                  "Joint",
                                                  "NavAgent",
                                                  "NavLink",
+                                                 "Behavior",
                                                  "Trail"};
   return names;
 }

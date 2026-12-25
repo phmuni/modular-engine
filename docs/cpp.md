@@ -137,6 +137,7 @@ Everything above is implemented once, in C++, and Lua only adapts types and call
 | `sound.pushMusic(path, { priority = 5 })`, `sound.popMusic(h)` | `engine.sound().pushMusic(path, options);`, `engine.sound().popMusic(h);` |
 | `ui.model("hud", { score = 0 })` | `engine.ui().model("hud", initial, events);` |
 | `camera.follow(p, { offset = vec3(0, 4, 7), smoothing = 0.1 })` | `CameraRig rig; rig.offset = {0, 4, 7}; rig.positionSmoothing = rig.rotationSmoothing = 0.1f; engine.camera().follow(p, rig);` |
+| `p:setBehavior("ai/guard.behavior.json")`, `p:setMemory("angry", true)` | `p.setBehavior("ai/guard.behavior.json");`, `p.setMemory("angry", true);` |
 | `p:addTag("enemy")`, `engine.findTagged("enemy")` | `p.addTag("enemy");`, `engine.findTagged("enemy");` |
 | `tween.to(p, "scale", vec3(2), 0.3, "easeOutQuad", fn)` | `engine.tween().to(p, TweenProperty::Scale, {2, 2, 2}, 0.3f, Ease::EaseOutQuad, [] { ... });` |
 | `p:playAudio()`, `p.audioVolume = 0.5` | `p.playAudio();`, `p.setAudioVolume(0.5f);` |

@@ -184,6 +184,9 @@ void EditorUISystem::renderAddComponentMenu(Engine &engine, SystemManager &syste
         componentManager.addInPlace<NavLink>(selectedEntity);
       });
     }
+    if (!componentManager.has<Behavior>(selectedEntity)) {
+      compItem("Behavior Tree", [&] { componentManager.addInPlace<Behavior>(selectedEntity); });
+    }
     if (!componentManager.has<Script>(selectedEntity)) {
       compItem("Script", [&] {
         std::string name = "entity";

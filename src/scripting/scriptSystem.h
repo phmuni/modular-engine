@@ -9,8 +9,10 @@
 #include "components/script.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
+#include "systems/ai/behaviorTree.h"
 #include "systems/animation/animationEvent.h"
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -79,6 +81,17 @@ public:
   // The entity, a NavAgent, starts or ends its way over a NavLink: onNavLink(self, link, "start" or "end") on its
   // script
   void navLink(Entity entity, Entity link, bool started);
+
+  // Whether the entity's script ran its onStart
+  bool hasStarted(Entity entity) const;
+  // Behavior trees (docs/ai.md): the functions of the `behavior` table of the entity's script. An action begins as a
+  // coroutine in the first call for it, and the ones after ask how it goes; it failed when it returns false or raises
+  // an error. With `call.stopped` it ends, and the script gets onActionStopped(self, name). Nothing when the script has
+  // no function of that name.
+  std::optional<BehaviorStatus> runAction(Entity entity, BehaviorCall &call);
+  std::optional<bool> checkCondition(Entity entity, const std::string &name, const std::string &with);
+  // The names of those functions, for the editor; reads the file as getProperties does
+  std::vector<std::string> behaviorFunctions(Entity entity);
 
   // An entity is being destroyed: what its script opened (documents, menus, music, timers, tweens, click handlers)
   // goes with it. SceneSystem calls it for every entity it destroys; update() also catches any that were removed

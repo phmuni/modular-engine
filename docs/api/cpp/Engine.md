@@ -254,6 +254,17 @@ Calls `listener` when an agent starts (true) or ends (false) its way over a NavL
 void onNavLink(std::function<void(const GameEntity &agent, const GameEntity &link, bool started)> listener);
 ```
 
+### `registerAction`, `registerCondition`
+
+Actions and conditions of behavior trees written in C++ (see docs/ai.md), by the name the nodes call them; the entity's script is asked first. An action is called every frame until it returns something other than Running: `call.time` is 0 the first time, and `call.stopped` true in a last call when something interrupted it.
+
+```cpp
+void registerAction(const std::string &name,
+                    std::function<BehaviorStatus(GameEntity &entity, const BehaviorCall &call)> action);
+void registerCondition(const std::string &name,
+                       std::function<bool(GameEntity &entity, const std::string &with)> condition);
+```
+
 ### `Ray`, `screenRay`
 
 Picking: the ray from the active camera through a point of the game view (the window's coordinates, like mouse positions; in the editor, measured from the corner of its Game panel), and the nearest model it hits, e.g. pickModel(engine.input().mousePosition())

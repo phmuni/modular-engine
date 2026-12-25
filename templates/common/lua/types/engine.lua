@@ -71,6 +71,15 @@ onAnimationEvent = nil
 ---@type fun(self: Entity, link: Entity?, phase: "start"|"end")
 onNavLink = nil
 
+---The functions that the Action and Condition nodes of the entity's behavior tree call, by name (see docs/ai.md of the engine): `function
+---behavior.swing(self, with)`, where `with` is the node's text. An action runs as a coroutine, so it may wait(); it worked
+---unless it returns false. A condition answers at once, true or false.
+---@type table<string, fun(self: Entity, with: string): boolean?>
+behavior = {}
+---An action of the entity's behavior tree was interrupted before it ended: undo here what it left half done.
+---@type fun(self: Entity, name: string)
+onActionStopped = nil
+
 ---Game script only: a menu (ui.menu, the pause menu too, named "pause") opened.
 ---@type fun(menu: string)
 onMenuOpened = nil
@@ -317,7 +326,7 @@ function Entity:addTrail() end
 function Entity:removeTrail() end
 
 ---Whether it has an engine component: "Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator",
----"Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Trail", "Hitbox", "Hurtboxes", "Ragdoll", "SpringBones", "Parent" or "Hidden", or a game component
+---"Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Trail", "Hitbox", "Hurtboxes", "Ragdoll", "SpringBones", "Behavior", "Parent" or "Hidden", or a game component
 ---registered in C++ (by the name it was registered with).
 ---@param component string
 ---@return boolean
@@ -636,6 +645,35 @@ function Entity:agentVelocity() end
 ---@param speed number
 function Entity:setAgentSpeed(speed) end
 
+---Gives it the behavior tree that decides what it does (see docs/ai.md of the engine), "ai/guard.behavior.json", instead of the one it
+---has; "" takes it off. What it was doing ends, and it keeps its memory.
+---@param path string
+function Entity:setBehavior(path) end
+
+---The file of its behavior tree, or "".
+---@return string
+function Entity:behavior() end
+
+---Stops its behavior tree (what it was doing ends at once), or lets it begin again, from the root.
+---@param enabled boolean
+function Entity:enableBehavior(enabled) end
+
+---@return boolean
+function Entity:behaviorEnabled() end
+
+---What it remembers under that name: what the fields of its behavior tree read as "$name". Nil when there is nothing, or
+---the entity it remembered is gone.
+---@param name string
+---@return boolean|number|string|vec3|Entity|nil
+function Entity:memory(name) end
+
+---Makes it remember something, for its behavior tree; nil forgets it. False, with a warning, when the entity has no
+---behavior tree or the number is not finite.
+---@param name string
+---@param value boolean|number|string|vec3|Entity|nil
+---@return boolean
+function Entity:setMemory(name, value) end
+
 ---@class NavLinkOptions
 ---@field type? "jump"|"climb"|"walk" An arc, or a straight line at half the agent's speed or at its speed (default "jump")
 ---@field to? vec3 The far end, in the entity's own space (default 3 units ahead). The near end is the entity's position
@@ -946,6 +984,7 @@ function Entity:sound(path, volume, pitch) end
 ---@field springBones? SpringBonesOptions Adds spring bone chains and colliders to an animated model
 ---@field socket? SocketOptions Follows a bone of another entity's skeleton; `position`, `rotation` and `scale` are then relative to the bone
 ---@field script? string Script path relative to assets/ ("scripts/coin.lua")
+---@field behavior? string Behavior tree that decides what it does, relative to assets/ ("ai/guard.behavior.json")
 ---@field tags? string[] Tags to give it, e.g. {"enemy"}
 ---@field layer? string Collision layer of its body, character and collision box: "default", "static", "player", "enemy", "projectile", "trigger", or one from physics.addLayer. Defaults to "default"
 ---@field character? CharacterOptions|boolean A walking character (true for the defaults); it is its own physics body, so it replaces `body`. Its position is the capsule's middle

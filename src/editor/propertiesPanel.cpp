@@ -209,6 +209,11 @@ bool EditorUISystem::renderComponentSections(Engine &engine, SystemManager &syst
     return true;
   if (section<Script>(components, entity, "Script", "script", [&](Script &script) { draw(script, engine, entity); }))
     return true;
+  if (section<Behavior>(components, entity, "Behavior Tree", "behavior", [&](Behavior &behavior) {
+        if (draw(behavior, engine))
+          openBehavior(engine, behavior.path);
+      }))
+    return true;
   if (section<Animator>(components, entity, "Animator", "anim",
                         [&](Animator &animator) { drawAnimator(engine, entity, animator); }))
     return true;

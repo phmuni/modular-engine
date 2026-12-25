@@ -46,6 +46,7 @@
 #include <stdexcept>
 #include <tuple>
 #include <unordered_map>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -96,9 +97,14 @@ struct ScriptSystem::Impl : LuaHost {
     int timer = 0;      // the time.after that resumes it
     bool finished = false;
     std::string where;
+    int arguments = 0;      // on the thread, for its function
+    bool succeeded = false; // it returned something other than false
+    bool raised = false;    // it ended with an error
   };
   std::unordered_map<int, std::shared_ptr<Routine>> routines;
   int nextRoutine = 1;
+  // The ones that behavior trees run, until the tree hears how they ended
+  std::unordered_map<int, std::shared_ptr<Routine>> actions;
 
   std::string lastError;
   std::string lastErrorPath;
@@ -239,22 +245,41 @@ struct ScriptSystem::Impl : LuaHost {
     }
   }
 
-  std::vector<ScriptProperty> propertiesOf(Entity entity) {
+  // The entity's script as it runs, or else read only to see what it declares; null when it is missing or broken
+  Instance *declaredBy(Entity entity) {
     const Script *script = engine.tryGet<Script>(entity);
     if (!script || script->path.empty())
-      return {};
+      return nullptr;
     auto running = instances.find(entity);
     if (running != instances.end() && running->second.written == script->path && !running->second.broken)
-      return running->second.properties;
+      return &running->second;
     const std::string path = EngineConfig::resolveAsset(script->path);
     if (!PathUtils::exists(path))
-      return {};
+      return nullptr;
     Instance &instance = declared[path];
     if (instance.path.empty() || modifiedTime(path) != instance.loadedTime) {
       instance.path = path;
       load(instance);
     }
-    return instance.broken ? std::vector<ScriptProperty>{} : instance.properties;
+    return instance.broken ? nullptr : &instance;
+  }
+
+  std::vector<ScriptProperty> propertiesOf(Entity entity) {
+    const Instance *instance = declaredBy(entity);
+    return instance ? instance->properties : std::vector<ScriptProperty>{};
+  }
+
+  std::vector<std::string> behaviorFunctions(Entity entity) {
+    std::vector<std::string> names;
+    const Instance *instance = declaredBy(entity);
+    const sol::object table = instance ? instance->environment.raw_get<sol::object>("behavior") : sol::object();
+    if (!table.is<sol::table>())
+      return names;
+    for (const auto &[key, value] : table.as<sol::table>())
+      if (key.get_type() == sol::type::string && value.is<sol::protected_function>())
+        names.push_back(key.as<std::string>());
+    std::sort(names.begin(), names.end());
+    return names;
   }
 
   // Scripts whose file changed are loaded again: their functions are replaced, entities keep their fields
@@ -322,7 +347,7 @@ struct ScriptSystem::Impl : LuaHost {
     }
     syncInstances();
     owned.releaseDead();
-    if (!routines.empty())
+    if (!routines.empty() || !actions.empty())
       pruneRoutines();
 
     if (hasGameScript && !gameScript.started) {
@@ -427,7 +452,7 @@ struct ScriptSystem::Impl : LuaHost {
     ScriptOwnership::Scope scope(owned, routine->owner); // what the coroutine opens belongs to its entity
     lua_State *thread = routine->thread.thread_state();
     int results = 0;
-    const int status = lua_resume(thread, lua.lua_state(), 0, &results);
+    const int status = lua_resume(thread, lua.lua_state(), std::exchange(routine->arguments, 0), &results);
     if (status == LUA_YIELD) {
       // What it yielded is the seconds to wait (wait() with nothing, or a bare coroutine.yield(): the next frame)
       const float seconds =
@@ -440,6 +465,10 @@ struct ScriptSystem::Impl : LuaHost {
     if (status != LUA_OK) {
       const char *message = lua_tostring(thread, -1);
       report(routine->where, message ? message : "error in a coroutine");
+      routine->raised = true;
+    } else {
+      routine->succeeded = results == 0 || !lua_isboolean(thread, -results) || lua_toboolean(thread, -results);
+      lua_pop(thread, results);
     }
     finishRoutine(routine);
   }
@@ -458,6 +487,86 @@ struct ScriptSystem::Impl : LuaHost {
     return id;
   }
 
+  // The function of the script's `behavior` table, if it has it
+  sol::object behaviorFunction(Instance &instance, const std::string &name) {
+    if (!instance.environment.valid()) // the file never loaded
+      return sol::lua_nil;
+    const sol::object table = instance.environment.raw_get<sol::object>("behavior");
+    if (!table.is<sol::table>())
+      return sol::lua_nil;
+    const sol::object function = table.as<sol::table>()[name];
+    return function.is<sol::protected_function>() ? function : sol::object(sol::lua_nil);
+  }
+
+  Instance *startedInstance(Entity entity) {
+    const auto it = instances.find(entity);
+    return it != instances.end() && it->second.started && engine.entity(entity).valid() ? &it->second : nullptr;
+  }
+
+  std::optional<BehaviorStatus> runAction(Entity entity, BehaviorCall &call) {
+    Instance *instance = startedInstance(entity);
+    if (call.routine == 0) {
+      const sol::object function = instance ? behaviorFunction(*instance, call.name) : sol::object(sol::lua_nil);
+      if (function == sol::lua_nil)
+        return std::nullopt;
+      if (instance->broken)
+        return BehaviorStatus::Failure;
+      auto routine = std::make_shared<Routine>();
+      routine->id = nextRoutine++;
+      routine->owner = entity;
+      routine->where = instance->path;
+      routine->thread = sol::thread::create(lua.lua_state());
+      lua_State *thread = routine->thread.thread_state();
+      function.push(thread);
+      sol::stack::push(thread, engine.entity(entity));
+      sol::stack::push(thread, call.with);
+      routine->arguments = 2;
+      call.routine = routine->id;
+      routines[routine->id] = routine;
+      actions[routine->id] = routine;
+      resumeRoutine(routine);
+      instance = startedInstance(entity); // it may have destroyed itself
+    }
+    const auto it = actions.find(call.routine);
+    if (it == actions.end())
+      return BehaviorStatus::Failure;
+    const std::shared_ptr<Routine> routine = it->second;
+    if (call.stopped) {
+      actions.erase(it);
+      if (!routine->finished)
+        finishRoutine(routine);
+      if (instance)
+        this->call(*instance, "onActionStopped", engine.entity(entity), call.name);
+      return BehaviorStatus::Failure;
+    }
+    if (!routine->finished)
+      return BehaviorStatus::Running;
+    actions.erase(it);
+    if (routine->raised && instance)
+      instance->broken = true; // like an error in onUpdate: said once, until the file changes
+    return routine->succeeded ? BehaviorStatus::Success : BehaviorStatus::Failure;
+  }
+
+  std::optional<bool> checkCondition(Entity entity, const std::string &name, const std::string &with) {
+    Instance *instance = startedInstance(entity);
+    const sol::object function = instance ? behaviorFunction(*instance, name) : sol::object(sol::lua_nil);
+    if (function == sol::lua_nil)
+      return std::nullopt;
+    if (instance->broken)
+      return false;
+    ScriptOwnership::Scope scope(owned, entity);
+    const std::string path = instance->path;
+    const sol::protected_function_result result = function.as<sol::protected_function>()(engine.entity(entity), with);
+    if (!result.valid()) {
+      const sol::error error = result;
+      report(path, error.what());
+      if (Instance *still = startedInstance(entity))
+        still->broken = true;
+      return false;
+    }
+    return lua_toboolean(result.lua_state(), result.stack_index()) != 0 && result.return_count() > 0;
+  }
+
   void stopRoutine(int id) override {
     auto it = routines.find(id);
     if (it != routines.end())
@@ -472,6 +581,8 @@ struct ScriptSystem::Impl : LuaHost {
         gone.push_back(entry.second);
     for (const auto &routine : gone)
       finishRoutine(routine);
+    for (auto it = actions.begin(); it != actions.end();)
+      it = engine.entity(it->second->owner).valid() ? std::next(it) : actions.erase(it);
   }
 };
 
@@ -490,6 +601,7 @@ void ScriptSystem::reset() {
   impl.instances.clear();
   while (!impl.routines.empty())
     impl.finishRoutine(impl.routines.begin()->second);
+  impl.actions.clear();
   impl.fields.clear();
   impl.appliedProperties.clear();
   impl.gameTable = impl.lua.create_named_table("game"); // shared state starts over too
@@ -519,6 +631,16 @@ bool ScriptSystem::runSideScript(const std::string &path) {
 }
 
 std::vector<ScriptProperty> ScriptSystem::getProperties(Entity entity) { return m_impl->propertiesOf(entity); }
+
+bool ScriptSystem::hasStarted(Entity entity) const { return m_impl->startedInstance(entity) != nullptr; }
+std::optional<BehaviorStatus> ScriptSystem::runAction(Entity entity, BehaviorCall &call) {
+  return m_impl->runAction(entity, call);
+}
+std::optional<bool> ScriptSystem::checkCondition(Entity entity, const std::string &name, const std::string &with) {
+  return m_impl->checkCondition(entity, name, with);
+}
+
+std::vector<std::string> ScriptSystem::behaviorFunctions(Entity entity) { return m_impl->behaviorFunctions(entity); }
 
 sol::state &ScriptSystem::lua() { return m_impl->lua; }
 const std::string &ScriptSystem::getLastError() const { return m_impl->lastError; }

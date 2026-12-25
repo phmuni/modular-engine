@@ -5,16 +5,19 @@
 
 #include "components/animationStateMachine.h"
 #include "components/animator.h"
+#include "components/behavior.h"
 #include "components/cameraRig.h"
 #include "components/model.h"
 #include "components/script.h"
 #include "components/tags.h"
+#include "editor/assetBrowser.h"
 #include "editor/sharedClips.h"
 #include "engine/engine.h"
 #include "foundation/config.h"
 #include "foundation/ecs/componentRegistry.h"
 #include "rendering/resources/mesh.h"
 #include "scripting/scriptSystem.h"
+#include "systems/ai/behaviorSystem.h"
 #include "systems/animation/animationGraph.h"
 #include "systems/animation/animationSystem.h"
 #include "systems/render/resourceSystem.h"
@@ -26,6 +29,7 @@
 #include <fstream>
 #include <glm/glm.hpp>
 #include <imgui/imgui.h>
+#include <imgui/imgui_stdlib.h>
 #include <memory>
 #include <optional>
 #include <string>
@@ -189,6 +193,108 @@ void ComponentSections::draw(Script &script, Engine &engine, Entity entity) {
   }
   ImGui::TextDisabled("Saved changes to the file reload while the game runs");
   drawScriptProperties(script, engine.scripts().getProperties(entity));
+}
+
+// The Behavior Tree section: the file, and this entity's values for what the tree reads from its memory ("$speed")
+bool ComponentSections::draw(Behavior &behavior, Engine &engine) {
+  bool open = false;
+  static std::string typed, shown;
+  if (shown != behavior.path)
+    typed = shown = behavior.path;
+  ImGui::SetNextItemWidth(200.0f);
+  if (ImGui::InputText("File##behavior", &typed, ImGuiInputTextFlags_EnterReturnsTrue))
+    behavior.path = typed;
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip(
+        "Relative to the assets folder, e.g. ai/guard.behavior.json (Enter applies); drop a file from the Assets panel here");
+  if (ImGui::BeginDragDropTarget()) {
+    const ImGuiPayload *asset = ImGui::GetDragDropPayload();
+    if (asset && asset->IsDataType(AssetBrowser::kPayload) && asset->Data &&
+        AssetBrowser::classify(static_cast<const char *>(asset->Data)) == AssetBrowser::Kind::Behavior &&
+        ImGui::AcceptDragDropPayload(AssetBrowser::kPayload))
+      behavior.path = static_cast<const char *>(asset->Data);
+    ImGui::EndDragDropTarget();
+  }
+  const bool exists = !behavior.path.empty() && PathUtils::exists(EngineConfig::resolveAsset(behavior.path));
+  if (exists) {
+    ImGui::SameLine();
+    open = ImGui::Button("Open##behavior");
+  }
+  ImGui::Checkbox("Enabled##behavior", &behavior.enabled);
+  if (behavior.path.empty()) {
+    ImGui::TextDisabled("No file yet: Create > Behavior Tree in Assets makes one");
+    return open;
+  }
+  if (!exists) {
+    ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "There is no such file");
+    return open;
+  }
+  const std::shared_ptr<const BehaviorTree> tree =
+      engine.getSystemManager().getSystem<BehaviorSystem>().tree(behavior.path);
+  if (!tree)
+    ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "It has problems: open it to see them");
+
+  ImGui::Separator();
+  ImGui::TextDisabled("Its own values");
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("What its memory starts with. The ones listed are read by the tree, as $name");
+  std::string removed;
+  const auto row = [&](const std::string &name, const ScriptValue &initial) {
+    ImGui::PushID(name.c_str());
+    const auto own = behavior.values.find(name);
+    ScriptValue value = own != behavior.values.end() ? own->second : initial;
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
+    if (editScriptValue(name, value))
+      behavior.values[name] = value;
+    if (own != behavior.values.end()) {
+      ImGui::SameLine();
+      if (ImGui::SmallButton("x"))
+        removed = name;
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Back to the tree's value");
+    }
+    ImGui::PopID();
+  };
+  std::vector<std::string> listed;
+  if (tree) {
+    for (const auto &[name, initial] : tree->references()) {
+      std::visit(
+          [&, &label = name](const auto &value) {
+            if constexpr (std::is_constructible_v<ScriptValue, decltype(value)>)
+              row(label, value);
+          },
+          initial);
+      listed.push_back(name);
+    }
+  }
+  std::vector<std::string> others; // what its script or its `check` nodes look at
+  for (const auto &entry : behavior.values)
+    if (std::find(listed.begin(), listed.end(), entry.first) == listed.end())
+      others.push_back(entry.first);
+  for (const std::string &name : others)
+    row(name, behavior.values[name]);
+  if (!removed.empty())
+    behavior.values.erase(removed);
+
+  static std::string added;
+  ImGui::SetNextItemWidth(110.0f);
+  editString("##newValue", added);
+  ImGui::SameLine();
+  ImGui::BeginDisabled(added.empty() || behavior.values.count(added) > 0);
+  if (ImGui::Button("Add value"))
+    ImGui::OpenPopup("##valueKind");
+  ImGui::EndDisabled();
+  if (ImGui::BeginPopup("##valueKind")) {
+    static const std::pair<const char *, ScriptValue> kinds[] = {
+        {"Number", 0.0f}, {"Text", std::string()}, {"Yes / no", true}, {"Place", glm::vec3(0.0f)}};
+    for (const auto &[label, value] : kinds)
+      if (ImGui::MenuItem(label)) {
+        behavior.values[added] = value;
+        added.clear();
+      }
+    ImGui::EndPopup();
+  }
+  return open;
 }
 
 void ComponentSections::draw(const ReflectedField &field, void *component) {

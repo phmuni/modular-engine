@@ -693,6 +693,7 @@ void SceneSerializer::registerBuiltIns() {
   registerComponent<CharacterController>("CharacterController");
   registerComponent<NavAgent>("NavAgent");
   registerComponent<NavLink>("NavLink");
+  registerComponent<Behavior>("Behavior");
   registerComponent<Animator>("Animator");
   registerComponent<AnimationStateMachine>("AnimationStateMachine");
   registerComponent(

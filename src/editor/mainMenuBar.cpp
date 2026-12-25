@@ -139,6 +139,8 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
       m_shaderGraph.toggle(engine);
     if (ImGui::MenuItem("UI Editor", nullptr, m_ui.shown()))
       m_ui.toggle(engine);
+    if (ImGui::MenuItem("Behavior Tree", nullptr, m_behavior.shown()))
+      m_behavior.toggle(engine);
     ImGui::EndMenu();
   }
 
@@ -239,6 +241,7 @@ void EditorUISystem::acceptSceneDrop(Engine &engine, ImVec2 min, ImVec2 max) {
 bool EditorUISystem::saveChanges(Engine &engine) {
   bool saved = m_scenes.saveDirty(engine);
   saved = m_materials.saveDirty(engine) && saved;
+  saved = (!m_behavior.document().dirty() || m_behavior.save(engine)) && saved;
   return (!m_ui.document().dirty() || m_ui.save()) && saved;
 }
 
@@ -256,6 +259,8 @@ std::vector<std::string> EditorUISystem::unsavedChanges(Engine &engine) const {
     items.push_back("Animator " + m_animator.document().file());
   if (m_shaderGraph.view().dirty())
     items.push_back("Shader graph " + m_shaderGraph.view().asset);
+  if (m_behavior.document().dirty())
+    items.push_back("Behavior tree " + m_behavior.document().asset());
   for (const std::string &file : m_ui.document().dirtyFiles())
     items.push_back("UI " + file);
   std::sort(items.begin() + static_cast<long>(engine.editing().dirtyScenes().size()), items.end());

@@ -3,6 +3,7 @@
 
 #include "components/animator.h"
 #include "components/audioSource.h"
+#include "components/behavior.h"
 #include "components/characterController.h"
 #include "components/cubemap.h"
 #include "components/decal.h"
@@ -86,6 +87,8 @@ class PlayerSettings;
 class SceneSerializer;
 struct Camera;
 class ScriptSystem;
+class BehaviorSystem;
+class GameBehaviors;
 struct SceneRead;
 
 class Renderer;
@@ -333,6 +336,13 @@ public:
   // Calls `listener` when an agent starts (true) or ends (false) its way over a NavLink: the agent and the link's
   // entity (which may be gone by the end). Lua scripts get onNavLink(self, link, "start" or "end").
   void onNavLink(std::function<void(const GameEntity &agent, const GameEntity &link, bool started)> listener);
+  // Actions and conditions of behavior trees written in C++ (see docs/ai.md), by the name the nodes call them; the
+  // entity's script is asked first. An action is called every frame until it returns something other than Running:
+  // `call.time` is 0 the first time, and `call.stopped` true in a last call when something interrupted it.
+  void registerAction(const std::string &name,
+                      std::function<BehaviorStatus(GameEntity &entity, const BehaviorCall &call)> action);
+  void registerCondition(const std::string &name,
+                         std::function<bool(GameEntity &entity, const std::string &with)> condition);
   // Picking: the ray from the active camera through a point of the game view (the window's coordinates, like mouse
   // positions; in the editor, measured from the corner of its Game panel), and the nearest model it hits, e.g.
   // pickModel(engine.input().mousePosition())
@@ -545,6 +555,7 @@ private:
   friend class EntityBuilder;
   friend class StreamingSystem;
   friend class EngineEditing;
+  friend class GameBehaviors;
   friend class GameEntity;
   friend class GameGraphics;
   friend class GameInput;
@@ -556,6 +567,7 @@ private:
   // What GameEntity and the other halves need of these systems beyond the game API
   PhysicsSystem &physicsSystem();
   NavigationSystem &navigationSystem();
+  BehaviorSystem &behaviorSystem();
 
   // What GameEntity's methods of the same names do
   bool bakeCubemap(Entity entity);
@@ -671,7 +683,8 @@ private:
       m_animationListeners;
   std::vector<std::function<void(const GameEntity &, const AnimationEvent &)>> m_animationEventListeners;
   std::vector<std::function<void(const GameEntity &, const GameEntity &, bool)>> m_navLinkListeners;
-  void tellNavLinks();        // the listeners and the scripts of the agents
+  GameBehaviors *m_behaviors = nullptr; // the BehaviorSystem's, with the actions registered in C++
+  void tellNavLinks();                  // the listeners and the scripts of the agents
   float m_previewTime = 0.0f; // seconds in the editor with the game frozen, what custom shaders' `time` shows there
   // loadScene, loadSceneAdditive and unloadScene asked for, done in order at the end of a frame; a loadScene
   // drops the ones before it

@@ -17,7 +17,8 @@ compiled: `bin/` holds the engine's runner, which plays this folder. Read this f
   files, and a running game reads them again when they are saved.
 - `assets/input.json`: actions and axes ("moveX") mapped to keys, mouse and gamepad.
 - Other files the editor makes and reads: `assets/materials/*.mat.json` (materials), `*.shadergraph.json` and `*.glsl`
-  (custom surface shaders), `assets/animators/*.json` (animation state machines).
+  (custom surface shaders), `assets/animators/*.json` (animation state machines), `assets/ai/*.behavior.json` (behavior
+  trees: what a character does and when; its script's `behavior` table has the actions they call).
 - `types/engine.lua`: **the complete Lua API** (every function, field and callback, with types and notes). It is
   generated from the engine and kept complete by its CI: look a name up there instead of guessing, and do not edit it.
 - `bin/`: the engine. Do not edit it; it is replaced when the engine is updated.

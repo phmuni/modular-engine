@@ -15,7 +15,21 @@
 
 class AssetBrowser {
 public:
-  enum class Kind { Folder, Model, Prefab, Scene, Sound, Script, Shader, Material, Texture, UI, Animator, Other };
+  enum class Kind {
+    Folder,
+    Model,
+    Prefab,
+    Scene,
+    Sound,
+    Script,
+    Shader,
+    Material,
+    Texture,
+    UI,
+    Animator,
+    Behavior,
+    Other
+  };
 
   // What the user did that the editor has to carry out
   struct Event {
@@ -26,6 +40,7 @@ public:
       CreateMaterial,
       CreateShaderGraph,
       CreateUi,
+      CreateBehavior,
       Extract, // a model, or one material of it (modelMaterialOf)
       CreateMaterialFromTextureSet
     } type = Type::None;

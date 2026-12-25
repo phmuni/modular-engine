@@ -127,7 +127,7 @@ Takes its trail off, ribbon and all.
 
 ### `Entity:has(component)`
 
-Whether it has an engine component: "Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator", "Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Trail", "Hitbox", "Hurtboxes", "Ragdoll", "SpringBones", "Parent" or "Hidden", or a game component registered in C++ (by the name it was registered with).
+Whether it has an engine component: "Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator", "Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Trail", "Hitbox", "Hurtboxes", "Ragdoll", "SpringBones", "Behavior", "Parent" or "Hidden", or a game component registered in C++ (by the name it was registered with).
 
 | Argument | Type | |
 | --- | --- | --- |
@@ -619,6 +619,53 @@ Changes a NavAgent's maxSpeed, in units per second.
 | Argument | Type | |
 | --- | --- | --- |
 | `speed` | `number` |  |
+
+### `Entity:setBehavior(path)`
+
+Gives it the behavior tree that decides what it does (see docs/ai.md of the engine), "ai/guard.behavior.json", instead of the one it has; "" takes it off. What it was doing ends, and it keeps its memory.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `path` | `string` |  |
+
+### `Entity:behavior()`
+
+The file of its behavior tree, or "".
+
+Returns `string`.
+
+### `Entity:enableBehavior(enabled)`
+
+Stops its behavior tree (what it was doing ends at once), or lets it begin again, from the root.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `enabled` | `boolean` |  |
+
+### `Entity:behaviorEnabled()`
+
+Returns `boolean`.
+
+### `Entity:memory(name)`
+
+What it remembers under that name: what the fields of its behavior tree read as "$name". Nil when there is nothing, or the entity it remembered is gone.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `name` | `string` |  |
+
+Returns `boolean|number|string|vec3|Entity|nil`.
+
+### `Entity:setMemory(name, value)`
+
+Makes it remember something, for its behavior tree; nil forgets it. False, with a warning, when the entity has no behavior tree or the number is not finite.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `name` | `string` |  |
+| `value` | `boolean\|number\|string\|vec3\|Entity\|nil` |  |
+
+Returns `boolean`.
 
 ### NavLinkOptions
 

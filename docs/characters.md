@@ -70,7 +70,7 @@ C++: `GameEntity::lookAt(point | entity, LookAtOptions)`, `stopLookAt()`, `isLoo
   points at the target, as far as `maxAngle` lets them. A skeleton without the bones ignores the call (logged once).
 - A machine's layers, foot IK and the rest of the pose are not touched: it works on the final pose, so it also turns the head over an
   attack. About 2.5 microseconds per entity per frame while it is on. The enemy knight
-  ([`enemy_knight.lua`](../examples/assets/games/knight/scripts/enemy_knight.lua)) calls it while it sees the player and lets go when it does not.
+  ([`enemy_knight.lua`](../examples/assets/games/knight/scripts/enemy_knight.lua)) calls it while it hunts the player and lets go when it stops.
 
 ## Spring bones
 

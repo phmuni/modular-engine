@@ -39,6 +39,11 @@ void EditorUISystem::commitAssetEdit(Engine &engine) {
     pushed = m_assetHistory.commitEdit(m_ui.document().state(), m_ui.document().dirty(),
                                        !(m_ui.document().state() == std::any_cast<UiDocument::State>(step.before)),
                                        engine.editing().undoSequence());
+  } else if (step.kind == "behavior" && m_behavior.document().asset() == step.asset) {
+    pushed = m_assetHistory.commitEdit(
+        m_behavior.document().state(), m_behavior.document().dirty(),
+        !(m_behavior.document().state() == std::any_cast<BehaviorDocument::State>(step.before)),
+        engine.editing().undoSequence());
   } else {
     m_assetHistory.cancelEdit();
   }
@@ -77,6 +82,11 @@ void EditorUISystem::applyAssetStep(Engine &engine, const AssetHistory::Step &st
   if (step.kind == "ui") {
     if (m_ui.document().asset() == step.asset)
       m_ui.restore(std::any_cast<UiDocument::State>(undo ? step.before : step.after));
+    return;
+  }
+  if (step.kind == "behavior") {
+    if (m_behavior.document().asset() == step.asset)
+      m_behavior.restore(std::any_cast<BehaviorDocument::State>(undo ? step.before : step.after));
     return;
   }
   if (step.kind == "animator") {

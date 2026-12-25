@@ -1,0 +1,117 @@
+{
+  "format": "keep-behavior",
+  "values": {
+    "patrol": "",
+    "patrolSpeed": 0.68,
+    "waitAtPoint": 1.5,
+    "sightRange": 12,
+    "sightAngle": 110,
+    "loseTime": 5,
+    "chaseSpeed": 2.4,
+    "attackRange": 1.4,
+    "attackCooldown": 1.2
+  },
+  "root": {
+    "type": "selector",
+    "children": [
+      {
+        "type": "sequence",
+        "note": "Hunts the player",
+        "children": [
+          {
+            "type": "condition",
+            "name": "playerLives"
+          },
+          {
+            "type": "selector",
+            "note": "It saw them, or was hit",
+            "children": [
+              {
+                "type": "see",
+                "target": "player",
+                "range": "$sightRange",
+                "angle": "$sightAngle",
+                "remember": "$loseTime"
+              },
+              {
+                "type": "condition",
+                "name": "wasHit",
+                "with": "$loseTime"
+              }
+            ]
+          },
+          {
+            "type": "parallel",
+            "until": "any",
+            "children": [
+              {
+                "type": "action",
+                "name": "watch",
+                "note": "The head follows them"
+              },
+              {
+                "type": "repeat",
+                "children": [
+                  {
+                    "type": "selector",
+                    "children": [
+                      {
+                        "type": "sequence",
+                        "note": "In reach: strikes",
+                        "children": [
+                          {
+                            "type": "near",
+                            "target": "player",
+                            "distance": "$attackRange"
+                          },
+                          {
+                            "type": "face",
+                            "target": "player",
+                            "angle": 12
+                          },
+                          {
+                            "type": "cooldown",
+                            "seconds": "$attackCooldown",
+                            "children": [
+                              {
+                                "type": "action",
+                                "name": "swing",
+                                "finish": true
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "move",
+                        "target": "player",
+                        "speed": "$chaseSpeed",
+                        "within": "$attackRange",
+                        "nearest": true
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "sequence",
+        "note": "Walks its round",
+        "children": [
+          {
+            "type": "patrol",
+            "points": "$patrol",
+            "speed": "$patrolSpeed"
+          },
+          {
+            "type": "wait",
+            "seconds": "$waitAtPoint"
+          }
+        ]
+      }
+    ]
+  }
+}

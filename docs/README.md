@@ -25,6 +25,7 @@
 
 - [Physics and collisions](physics.md): bodies, characters, joints, layers, collision boxes.
 - [Navigation](navigation.md): the walkable map, agents that walk it, and links.
+- [Behavior trees](ai.md): what a character does and when, in a file that the editor draws.
 - [Animation](animation.md): clips, state machines, layers, events, root motion.
 - [Characters and combat](characters.md): foot IK, look-at, spring bones, ragdolls, weapons.
 - [Audio](audio.md): effects, music, occlusion and reverb.
