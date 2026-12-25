@@ -365,10 +365,13 @@ TEST_CASE(layers_a_crossfade_fades_out_a_blend_whole_with_its_own_speed) {
   steps.step(2, [&engine, id]() {
     const Animator &animator = engine.get<Animator>(id);
     CHECK_EQ(animator.clip, std::string("Dodge_Forward"));
-    // What it fades out is the whole blend (both clips and their weight), at the speed and loop it had
+    // What it fades out is the whole blend (both clips and their shares), at the speed and loop it had
     CHECK_EQ(animator.fadeFrom, std::string("Walking_A"));
-    CHECK_EQ(animator.fadeFromBlend, std::string("Running_A"));
-    CHECK(animator.fadeFromBlendWeight > 0.1f && animator.fadeFromBlendWeight < 0.9f);
+    CHECK_EQ(animator.fadeFromBlend.size(), size_t(2));
+    if (animator.fadeFromBlend.size() == 2) {
+      CHECK_EQ(animator.fadeFromBlend[1].clip, std::string("Running_A"));
+      CHECK(animator.fadeFromBlend[1].share > 0.1f && animator.fadeFromBlend[1].share < 0.9f);
+    }
     CHECK(animator.fadeFromLoop); // the dodge does not loop, the blend did
     CHECK_NEAR(animator.fadeFromSpeed, 1.0f, 1e-5f);
   });

@@ -150,7 +150,8 @@ private:
     }
     if (spec) {
       std::string source = spec->value("source", std::string("none"));
-      if (pickName("Source##param", source, {"none", "speed", "verticalSpeed", "grounded"})) {
+      if (pickName("Source##param", source,
+                   {"none", "speed", "forwardSpeed", "sideSpeed", "verticalSpeed", "grounded"})) {
         if (source == "none")
           spec->erase("source");
         else
@@ -249,7 +250,7 @@ private:
 
   void chooseBlend(json &state) {
     bool blend = state.contains("blend");
-    if (ImGui::Checkbox("Blend by a parameter##state", &blend)) {
+    if (ImGui::Checkbox("Blend by parameters##state", &blend)) {
       if (blend) {
         const std::vector<std::string> floats = floatParams();
         const std::string clip = state.value("clip", std::string());
@@ -268,13 +269,29 @@ private:
   }
 
   void drawBlend(json &blendSpec) {
-    std::string param = blendSpec.value("param", std::string());
-    if (pickName("Parameter##blend", param, floatParams())) {
-      blendSpec["param"] = param;
+    std::vector<std::string> names = AnimatorDocument::blendParams(blendSpec);
+    names.resize(2);
+    if (pickName("Parameter##blend", names[0], floatParams())) {
+      AnimatorDocument::setBlendParams(blendSpec, names[0], names[1]);
       doc.touch();
+    }
+    // A second one puts the clips on a plane: walking forward and back by one, to the sides by the other
+    if (ImGui::BeginCombo("And by##blend", names[1].empty() ? "(one parameter)" : names[1].c_str())) {
+      std::vector<std::string> choices = floatParams();
+      choices.insert(choices.begin(), std::string());
+      for (const std::string &name : choices)
+        if (ImGui::Selectable(name.empty() ? "(one parameter)" : name.c_str(), name == names[1])) {
+          names[1] = name;
+          AnimatorDocument::setBlendParams(blendSpec, names[0], names[1]);
+          doc.touch();
+        }
+      ImGui::EndCombo();
     }
     if (!blendSpec.contains("clips") || !blendSpec["clips"].is_array())
       blendSpec["clips"] = json::array();
+    const bool plane = !names[1].empty();
+    if (plane)
+      drawPlane(blendSpec["clips"], names);
     int remove = -1;
     for (size_t i = 0; i < blendSpec["clips"].size(); ++i) {
       json &point = blendSpec["clips"][i];
@@ -285,15 +302,24 @@ private:
         point["clip"] = clip;
         doc.touch();
       }
-      float at = point.value("at", 0.0f);
+      glm::vec2 at = AnimatorDocument::blendPlace(point);
       ImGui::SetNextItemWidth(-30.0f * scale);
-      if (ImGui::DragFloat("at##at", &at, 0.01f)) {
-        point["at"] = at;
+      if (plane ? ImGui::DragFloat2("at##at", &at.x, 0.01f) : ImGui::DragFloat("at##at", &at.x, 0.01f)) {
+        AnimatorDocument::setBlendPlace(point, at, plane);
         doc.touch();
       }
       ImGui::SameLine();
       if (ImGui::SmallButton("x"))
         remove = static_cast<int>(i);
+      float speed = point.value("speed", 1.0f);
+      ImGui::SetNextItemWidth(-60.0f * scale);
+      if (ImGui::DragFloat("speed##speed", &speed, 0.01f, 0.05f, 10.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
+        if (speed == 1.0f)
+          point.erase("speed");
+        else
+          point["speed"] = AnimatorDocument::tidy(speed);
+        doc.touch();
+      }
       ImGui::PopID();
     }
     if (remove >= 0) {
@@ -301,8 +327,96 @@ private:
       doc.touch();
     }
     if (ImGui::SmallButton("+ Clip")) {
-      const float at = blendSpec["clips"].empty() ? 0.0f : blendSpec["clips"].back().value("at", 0.0f) + 1.0f;
-      blendSpec["clips"].push_back(json{{"clip", clips.empty() ? std::string() : clips.front()}, {"at", at}});
+      const glm::vec2 last =
+          blendSpec["clips"].empty() ? glm::vec2(-1.0f, 0.0f) : AnimatorDocument::blendPlace(blendSpec["clips"].back());
+      json point{{"clip", clips.empty() ? std::string() : clips.front()}};
+      AnimatorDocument::setBlendPlace(point, last + glm::vec2(1.0f, 0.0f), plane);
+      blendSpec["clips"].push_back(point);
+      doc.touch();
+    }
+  }
+
+  // The clips of a blend by two parameters where they are, to drag; while the game plays, also where the parameters
+  // are, with each clip as solid as it shows in the pose
+  void drawPlane(json &points, const std::vector<std::string> &names) {
+    const float side = std::min(ImGui::GetContentRegionAvail().x, 240.0f * scale);
+    if (side < 40.0f * scale)
+      return;
+    const ImVec2 corner = ImGui::GetCursorScreenPos();
+    ImGui::InvisibleButton("##plane", ImVec2(side, side));
+    // Room around the farthest one, the same both ways; it holds still while one is dragged
+    ImGuiStorage *kept = ImGui::GetStateStorage();
+    const ImGuiID reachKey = ImGui::GetID("plane-reach"), dragKey = ImGui::GetID("plane-drag");
+    float reach = kept->GetFloat(reachKey, 1.0f);
+    int dragged = kept->GetInt(dragKey, -1);
+    if (dragged < 0) {
+      reach = 0.0f;
+      for (const json &point : points) {
+        const glm::vec2 at = glm::abs(AnimatorDocument::blendPlace(point));
+        reach = std::max({reach, at.x, at.y});
+      }
+      reach = reach > 0.0f ? reach * 1.25f : 1.0f;
+      kept->SetFloat(reachKey, reach);
+    }
+    const auto toScreen = [&](glm::vec2 at) {
+      return ImVec2(corner.x + (at.x / reach * 0.5f + 0.5f) * side, corner.y + (0.5f - at.y / reach * 0.5f) * side);
+    };
+    const auto toPlace = [&](ImVec2 at) {
+      return glm::vec2(((at.x - corner.x) / side - 0.5f) * 2.0f, (0.5f - (at.y - corner.y) / side) * 2.0f) * reach;
+    };
+
+    AnimationGraph::State shown;
+    for (const json &point : points)
+      shown.blend.push_back({std::string(), 1.0f, AnimatorDocument::blendPlace(point)});
+    std::vector<float> shares(points.size(), 1.0f);
+    glm::vec2 now{0.0f};
+    if (machine) {
+      for (int axis = 0; axis < 2; ++axis)
+        if (const auto value = machine->params.find(names[axis]); value != machine->params.end())
+          now[axis] = value->second;
+      shown.blendShares(now, shares);
+    }
+
+    ImDrawList *draw = ImGui::GetWindowDrawList();
+    const ImVec2 end(corner.x + side, corner.y + side), middle = toScreen(glm::vec2(0.0f));
+    draw->PushClipRect(corner, end, true);
+    draw->AddRectFilled(corner, end, IM_COL32(24, 26, 30, 255), 4.0f * scale);
+    draw->AddLine(ImVec2(corner.x, middle.y), ImVec2(end.x, middle.y), IM_COL32(70, 74, 82, 255));
+    draw->AddLine(ImVec2(middle.x, corner.y), ImVec2(middle.x, end.y), IM_COL32(70, 74, 82, 255));
+    const float line = ImGui::GetTextLineHeight();
+    // The axes are named in corners, away from the clips that lie on them
+    const float gap = 4.0f * scale;
+    draw->AddText(ImVec2(end.x - ImGui::CalcTextSize(names[0].c_str()).x - gap, end.y - line - gap),
+                  IM_COL32(150, 155, 165, 255), names[0].c_str());
+    draw->AddText(ImVec2(corner.x + gap, corner.y + gap), IM_COL32(150, 155, 165, 255), names[1].c_str());
+    const float radius = 5.0f * scale;
+    int under = -1;
+    for (size_t i = 0; i < points.size(); ++i) {
+      const ImVec2 at = toScreen(shown.blend[i].at);
+      if (std::hypot(io.MousePos.x - at.x, io.MousePos.y - at.y) <= radius * 1.8f)
+        under = static_cast<int>(i);
+      const int solid = 70 + static_cast<int>(185.0f * shares[i]);
+      draw->AddCircleFilled(at, radius, IM_COL32(110, 170, 255, solid));
+      draw->AddCircle(at, radius, IM_COL32(190, 215, 255, 255));
+      const std::string clip = points[i].value("clip", std::string());
+      const float width = ImGui::CalcTextSize(clip.c_str()).x;
+      const float left = std::max(corner.x + gap, std::min(at.x - width * 0.5f, end.x - gap - width));
+      draw->AddText(ImVec2(left, at.y - radius - line),
+                    IM_COL32(215, 218, 224, 80 + static_cast<int>(175.0f * shares[i])), clip.c_str());
+    }
+    if (machine)
+      draw->AddCircleFilled(toScreen(glm::clamp(now, glm::vec2(-reach), glm::vec2(reach))), radius * 0.7f,
+                            IM_COL32(255, 180, 70, 255));
+    draw->PopClipRect();
+
+    if (ImGui::IsItemActivated())
+      dragged = under;
+    if (!ImGui::IsItemActive())
+      dragged = -1;
+    kept->SetInt(dragKey, dragged);
+    if (dragged >= 0 && dragged < static_cast<int>(points.size()) && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+      const glm::vec2 to = glm::clamp(toPlace(io.MousePos), glm::vec2(-reach), glm::vec2(reach));
+      AnimatorDocument::setBlendPlace(points[dragged], glm::round(to * 100.0f) / 100.0f, true);
       doc.touch();
     }
   }

@@ -347,7 +347,7 @@ function onUpdate(self, dt)
       self.combo = false
       body:perform(follow)
     end
-    body:walk(vec3(0), true)
+    body:walk(vec3(0))
     return
   end
 
@@ -360,8 +360,8 @@ function onUpdate(self, dt)
     self.pace = velocity
     self:move(velocity)
     Ground.turn(self, way, self.turnSpeed * dt)
-    body:walk(velocity, true)
+    body:walk(velocity)
   else
-    body:walk(fighting and vec3(0) or self:agentVelocity(), false)
+    body:walk(fighting and vec3(0) or self:agentVelocity())
   end
 end

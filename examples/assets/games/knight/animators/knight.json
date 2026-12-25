@@ -3,6 +3,8 @@
   "footIK": true,
   "params": {
     "speed": { "type": "float" },
+    "forward": { "type": "float" },
+    "side": { "type": "float" },
     "grounded": { "type": "bool", "default": true },
     "dead": "bool",
     "dodge": "trigger",
@@ -14,11 +16,15 @@
     {
       "name": "locomotion",
       "blend": {
-        "param": "speed",
+        "param": ["side", "forward"],
         "clips": [
-          { "clip": "Idle", "at": 0.0 },
-          { "clip": "Walking_A", "at": 0.68 },
-          { "clip": "Running_A", "at": 2.84 }
+          { "clip": "Idle", "at": [0, 0] },
+          { "clip": "Walking_A", "at": [0, 0.68] },
+          { "clip": "Running_A", "at": [0, 2.84] },
+          { "clip": "Running_Strafe_Left", "at": [-2.4, 1.4] },
+          { "clip": "Running_Strafe_Right", "at": [2.4, 1.4] },
+          { "clip": "Walking_Backwards", "at": [0, -0.65] },
+          { "clip": "Walking_Backwards", "at": [0, -1.6], "speed": 2.5 }
         ]
       },
       "events": [{ "name": "step", "at": 0.08 }, { "name": "step", "at": 0.58 }]

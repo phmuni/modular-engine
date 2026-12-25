@@ -145,6 +145,41 @@ TEST_CASE(animator_param_rename_updates_conditions_and_blend) {
   CHECK(!doc.renameParam("speed", "pace", error)); // the old name is gone
 }
 
+// A blend by two parameters: either is followed by a rename and holds back a delete, and the clips keep their places
+TEST_CASE(animator_blend_by_two_parameters_is_edited) {
+  (void)engine;
+  AnimatorDocument doc;
+  std::string error;
+  const std::string file = testing::tempDir("blend2d_document") + "/moves.json";
+  std::ofstream(file) << R"({"params": {"side": "float", "ahead": "float"}, "states": [{"name": "move", "blend": {
+    "param": "side", "clips": [{"clip": "a", "at": -1}, {"clip": "b", "at": 2}]}}]})";
+  CHECK(doc.open(file, file, error));
+  auto &blend = (*doc.state("base", "move"))["blend"];
+  AnimatorDocument::setBlendParams(blend, "side", "ahead");
+  CHECK(AnimatorDocument::blendParams(blend) == (std::vector<std::string>{"side", "ahead"}));
+  CHECK(AnimatorDocument::blendPlace(blend["clips"][1]) == glm::vec2(2.0f, 0.0f));
+  AnimatorDocument::setBlendPlace(blend["clips"][1], {2.0f, 3.0f}, true);
+  CHECK_EQ(doc.validate(), std::string());
+  CHECK(doc.renameParam("ahead", "forward", error));
+  CHECK_EQ(blend["param"].dump(), std::string(R"(["side","forward"])"));
+  AnimatorDocument::setBlendPlace(blend["clips"][1], {2.4f, -0.1f}, true); // written as short as it reads
+  CHECK_EQ(blend["clips"][1]["at"].dump(), std::string("[2.4,-0.1]"));
+  blend["clips"][1]["at"] = {2.4, 0.123456789};
+  CHECK(doc.renameParam("forward", "ahead", error)); // a rename leaves the places as they were written
+  CHECK_EQ(blend["clips"][1]["at"].dump(), std::string("[2.4,0.123456789]"));
+  CHECK(doc.renameParam("ahead", "forward", error));
+  AnimatorDocument::setBlendPlace(blend["clips"][1], {2.0f, 3.0f}, true);
+  CHECK(!doc.deleteParam("forward", error));
+  CHECK(!doc.setParamType("forward", "bool", error));
+  CHECK_EQ(doc.validate(), std::string());
+  AnimatorDocument::setBlendParams(blend, "side", ""); // back to one: along x
+  CHECK_EQ(blend["param"].dump(), std::string(R"("side")"));
+  CHECK_EQ(AnimatorDocument::blendPlace(blend["clips"][1]).x, 2.0f);
+  CHECK(blend["clips"][1]["at"].is_number());
+  CHECK_EQ(doc.validate(), std::string());
+  CHECK(doc.deleteParam("forward", error));
+}
+
 TEST_CASE(animator_param_delete_is_refused_while_used) {
   TempDir dir;
   AnimatorDocument doc;

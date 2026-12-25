@@ -28,6 +28,7 @@
 properties = {
   walkSpeed = 0.68,   -- units per second: the pace Walking_A covers at the model's scale, so the feet do not slide
   runSpeed = 2.84,    -- same for Running_A
+  backSpeed = 1.6,    -- the fastest it goes backward, facing the enemy it is locked on: Walking_Backwards at 2.5 times
   acceleration = 8,   -- units per second, per second
   turnSpeed = 540,    -- degrees per second
   jumpSpeed = 5.5,    -- upward
@@ -277,6 +278,9 @@ function onUpdate(self, dt)
     if model:param("block") > 0 then
       wanted = wanted * self.blockSlowdown
     end
+    if locked and direction:dot(self.forward) < -0.5 then
+      wanted = math.min(wanted, self.backSpeed)
+    end
   end
   local change = self.acceleration * dt
   self.pace = self.pace + math.max(-change, math.min(change, wanted - self.pace))
@@ -294,7 +298,11 @@ function onUpdate(self, dt)
     self:move(self.heading * self.pace)
   end
 
+  -- Its pace ahead and to the side of where it faces: locked on an enemy, it goes any way without turning
+  local pace = self.heading * self.pace
   model:setParam("speed", self.pace)
+  model:setParam("forward", pace:dot(self.forward))
+  model:setParam("side", pace:dot(self.right))
   model:setParam("grounded", grounded)
 
   -- Fell off the level: back to the start

@@ -438,6 +438,11 @@ void AnimatorDocument::layoutMissing(const std::string &layerName) {
   }
 }
 
+static bool readsParam(const json &blend, const std::string &param) {
+  const std::vector<std::string> names = AnimatorDocument::blendParams(blend);
+  return std::find(names.begin(), names.end(), param) != names.end();
+}
+
 std::vector<AnimatorDocument::ParamUse> AnimatorDocument::usesOf(const std::string &param) const {
   std::vector<ParamUse> uses;
   for (const std::string &layerName : layerNames()) {
@@ -454,7 +459,7 @@ std::vector<AnimatorDocument::ParamUse> AnimatorDocument::usesOf(const std::stri
               uses.push_back({"a condition" + where, false});
     if (set->contains("states") && (*set)["states"].is_array())
       for (const json &state : (*set)["states"])
-        if (state.contains("blend") && state["blend"].value("param", std::string()) == param)
+        if (state.contains("blend") && readsParam(state["blend"], param))
           uses.push_back({"the blend of state \"" + state.value("name", std::string()) + "\"" + where, true});
     if (layerName != AnimationGraph::kBaseLayer && set->contains("weight") && (*set)["weight"].is_string() &&
         (*set)["weight"].get<std::string>() == param)
@@ -513,6 +518,38 @@ bool AnimatorDocument::addBlendState(const std::string &layerName, const std::st
   setPosition(layerName, name, x, y);
   return true;
 }
+
+std::vector<std::string> AnimatorDocument::blendParams(const json &blend) {
+  std::vector<std::string> names;
+  const json param = blend.is_object() && blend.contains("param") ? blend["param"] : json();
+  if (param.is_string())
+    names.push_back(param.get<std::string>());
+  else if (param.is_array())
+    for (const json &name : param)
+      names.push_back(name.is_string() ? name.get<std::string>() : std::string());
+  return names;
+}
+
+void AnimatorDocument::setBlendParams(json &blend, const std::string &x, const std::string &y) {
+  blend["param"] = y.empty() ? json(x) : json::array({x, y});
+  if (blend.contains("clips") && blend["clips"].is_array())
+    for (json &point : blend["clips"]) // those written for as many parameters stay as they were written
+      if (!point.contains("at") || point["at"].is_array() != !y.empty())
+        setBlendPlace(point, blendPlace(point), !y.empty());
+}
+
+glm::vec2 AnimatorDocument::blendPlace(const json &point) {
+  const json at = point.is_object() && point.contains("at") ? point["at"] : json();
+  if (at.is_array() && at.size() == 2 && at[0].is_number() && at[1].is_number())
+    return {at[0].get<float>(), at[1].get<float>()};
+  return {at.is_number() ? at.get<float>() : 0.0f, 0.0f};
+}
+
+void AnimatorDocument::setBlendPlace(json &point, glm::vec2 place, bool plane) {
+  point["at"] = plane ? json::array({tidy(place.x), tidy(place.y)}) : json(tidy(place.x));
+}
+
+double AnimatorDocument::tidy(float value) { return std::round(static_cast<double>(value) * 10000.0) / 10000.0; }
 
 bool AnimatorDocument::renameState(const std::string &layerName, const std::string &from, const std::string &to,
                                    std::string &error) {
@@ -676,8 +713,11 @@ bool AnimatorDocument::renameParam(const std::string &from, const std::string &t
               condition["param"] = to;
     if (set->contains("states") && (*set)["states"].is_array())
       for (json &state : (*set)["states"])
-        if (state.contains("blend") && state["blend"].value("param", std::string()) == from)
-          state["blend"]["param"] = to;
+        if (state.contains("blend") && readsParam(state["blend"], from)) {
+          std::vector<std::string> names = blendParams(state["blend"]);
+          std::replace(names.begin(), names.end(), from, to);
+          setBlendParams(state["blend"], names[0], names.size() > 1 ? names[1] : std::string());
+        }
     if (layerName != AnimationGraph::kBaseLayer && set->contains("weight") && (*set)["weight"].is_string() &&
         (*set)["weight"].get<std::string>() == from)
       (*set)["weight"] = to;

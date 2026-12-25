@@ -162,22 +162,12 @@ function Duelist:update(dt, options)
   return performer:inWindow("lunge") and self.entity.forward * (performer.move.lunge or 0) or vec3(0)
 end
 
--- What the machine needs to walk the model: the velocity, and whether it keeps facing someone (then it sidesteps)
-function Duelist:walk(velocity, facingFoe)
+-- What the machine needs to walk the model: how fast, and how much of it is ahead and to the side of where it faces
+function Duelist:walk(velocity)
   local entity, model = self.entity, self.model
-  local speed = velocity:length()
-  local ahead, side = velocity:dot(entity.forward), velocity:dot(entity.right)
-  local gait = 0 -- ahead
-  if facingFoe and speed > 0.1 then
-    if math.abs(side) > math.abs(ahead) then
-      gait = 1
-    elseif ahead < 0 then
-      gait = 2
-    end
-  end
-  model:setParam("gait", gait)
-  model:setParam("side", math.max(-1, math.min(1, side / 2)))
-  model:setParam("speed", speed)
+  model:setParam("speed", velocity:length())
+  model:setParam("forward", velocity:dot(entity.forward))
+  model:setParam("side", velocity:dot(entity.right))
   model:setParam("grounded", entity.onGround)
 end
 

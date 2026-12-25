@@ -32,7 +32,7 @@ void GameEntity::play(const std::string &clip, float fadeSeconds, bool loop, con
   }
   if (animation && !clip.empty() && animation->findClip(clip) < 0)
     LOG_W("[Entity] play: m_id %d's model has no clip \"%s\"", m_id, clip.c_str());
-  const bool same = animator->clip == clip && animator->playing && animator->blendClip.empty();
+  const bool same = animator->clip == clip && animator->playing && animator->blend.empty();
   animator->loop = loop;
   animator->playing = true;
   if (same) {

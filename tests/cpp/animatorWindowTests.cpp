@@ -341,6 +341,32 @@ TEST_CASE(animator_window_opens_with_a_selected_state_and_its_timeline_draws_wit
   });
 }
 
+// The plane of a blend by two parameters: drawn by the state's fields, by itself and with a machine that plays it, and
+// looking changes nothing
+TEST_CASE(animator_plane_of_a_blend_draws_without_an_edit) {
+  const std::string file = "games/knight/animators/knight.json";
+  GameEntity knight = engine.create("Knight", Desc("models/knight/knight.glb"));
+  knight.setAnimator(file);
+  knight.setParam("side", 1.2f);
+  engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
+  engine.setWindowSize(1500, 1000);
+  auto &editor = engine.getSystemManager().getSystem<EditorUISystem>();
+  for (const Entity id : {static_cast<Entity>(-1), knight.id()}) {
+    steps.step(4, [&editor, file, id] {
+      editor.openAnimator(file, id);
+      AnimatorView &view = editor.animatorView();
+      view.selection = AnimatorView::Selection::State;
+      view.name = "locomotion";
+      view.layer = "base";
+    });
+    steps.step(6, [&editor] {
+      CHECK_EQ(editor.animatorView().name, std::string("locomotion"));
+      CHECK(!editor.animatorDocument().dirty());
+      CHECK(testing::widgets::window("animator-inspector")->ContentSize.y > 240.0f); // the plane is in it
+    });
+  }
+}
+
 TEST_CASE(animator_selecting_a_state_with_unsorted_events_does_not_edit_it) {
   // A hand-written file lists its events out of order: showing the state (inspector and timeline) only reads them; the
   // list is put in order by the next edit, not by looking at it

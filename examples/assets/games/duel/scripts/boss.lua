@@ -182,7 +182,7 @@ local function walk(self, dt, player, way, distance)
       self:setAgentSpeed(self.chaseSpeed)
       self:moveTo(player.position)
     end
-    self.body:walk(self:agentVelocity(), false)
+    self.body:walk(self:agentVelocity())
     return
   end
   self:stopMoving()
@@ -191,7 +191,7 @@ local function walk(self, dt, player, way, distance)
   local velocity = (around + way * math.max(-1, math.min(1, distance - self.keep))) * self.walkSpeed
   self:move(velocity)
   Ground.turn(self, way, self.turnSpeed * dt)
-  self.body:walk(velocity, true)
+  self.body:walk(velocity)
 end
 
 function onUpdate(self, dt)
@@ -207,7 +207,7 @@ function onUpdate(self, dt)
     local carried = body:update(dt, {}) -- a swing it was in ends
     self:move(carried or vec3(0))
     if not carried and self.state ~= "down" then
-      body:walk(vec3(0), false)
+      body:walk(vec3(0))
     end
     return
   end
@@ -223,7 +223,7 @@ function onUpdate(self, dt)
   if carried then
     self:stopMoving()
     self:move(carried)
-    body:walk(vec3(0), true)
+    body:walk(vec3(0))
     if self.state == "fight" then
       duringMove(self, distance)
     end

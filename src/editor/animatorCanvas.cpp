@@ -121,6 +121,13 @@ private:
   std::vector<Edge> edges;
   std::vector<Drawn> drawn;
 
+  static std::string blendTitle(const json &blend) {
+    std::string title;
+    for (const std::string &name : AnimatorDocument::blendParams(blend))
+      title += (title.empty() ? "" : ", ") + name;
+    return title;
+  }
+
   void readNodes() {
     for (const json &state : states()) {
       Node node;
@@ -130,7 +137,7 @@ private:
       const bool empty = !state.contains("clip") && !blend;
       node.title = node.name;
       node.sub = empty   ? std::string("(empty)")
-                 : blend ? "blend: " + state["blend"].value("param", std::string()) + " (" +
+                 : blend ? "blend: " + blendTitle(state["blend"]) + " (" +
                                std::to_string(state["blend"].value("clips", kNoArray).size()) + " clips)"
                          : state.value("clip", std::string());
       if (node.name == doc.defaultOf(layer))

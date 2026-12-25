@@ -4,6 +4,7 @@
 // it.
 
 #include "components/animator.h"
+#include <glm/glm.hpp>
 #include <map>
 #include <nlohmann/json_fwd.hpp>
 #include <string>
@@ -13,7 +14,7 @@
 struct AnimationGraph {
   enum class ParamType { Float, Bool, Trigger };
   // Where a parameter's value comes from on its own each frame, for an entity with a CharacterController
-  enum class Source { None, Speed, VerticalSpeed, Grounded };
+  enum class Source { None, Speed, ForwardSpeed, SideSpeed, VerticalSpeed, Grounded };
   enum class Op { Greater, Less, GreaterEqual, LessEqual, Equal, NotEqual, IsTrue, IsFalse, Triggered };
 
   struct Param {
@@ -23,7 +24,8 @@ struct AnimationGraph {
   };
   struct BlendPoint {
     std::string clip;
-    float at = 0.0f; // the parameter value at which this clip plays alone
+    float speed = 1.0f;
+    glm::vec2 at{0.0f}; // the values of the parameters at which this clip plays alone (y: 0 with one parameter)
   };
   // A moment (`at`) or a window (`from` to `to`) of a state's clip the game hears of, as shares of the clip (0 its
   // start, 1 its end; for a blend, of the cycle)
@@ -40,11 +42,15 @@ struct AnimationGraph {
     std::string reference; // an additive layer's reference clip; empty: the first frame of the state's own clip
     float speed = 1.0f;
     bool loop = true;
-    std::string blendParam;
-    std::vector<BlendPoint> blend; // ascending by `at`
+    std::string blendParam, blendParamY; // y: empty for a blend by one parameter
+    std::vector<BlendPoint> blend;       // ascending by `at`, x first
     std::vector<Event> events;
     RootMotion rootMotion; // the base layer's states only: the clip's root bone moves the character
     bool footIK = true;    // the base layer's states only: foot IK acts in this state (when the graph has it)
+
+    // How much of each clip of the blend plays with the parameters at `value`: shares that add up to 1. One alone at
+    // its own point; along one parameter, the two at either side; between points of a plane, the ones around the value.
+    void blendShares(glm::vec2 value, std::vector<float> &shares) const;
   };
   struct Condition {
     std::string param;

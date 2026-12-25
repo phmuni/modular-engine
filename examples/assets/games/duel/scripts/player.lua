@@ -129,7 +129,7 @@ local function cross(self, dt)
   Ground.turn(self, way, self.turnSpeed * dt)
   self.body:raiseGuard(false)
   self.body:update(dt, {})
-  self.body:walk(way * self.walkSpeed, false)
+  self.body:walk(way * self.walkSpeed)
   self:move(vec3(0))
   if distance > step then
     self.position = self.position + way * step
@@ -293,7 +293,7 @@ function onUpdate(self, dt)
   if body.fighter:dead() or self.resting then
     self.hud.prompt = ""
     body:raiseGuard(false)
-    body:walk(vec3(0), false)
+    body:walk(vec3(0))
     body:update(dt, {})
     self:move(vec3(0))
     updateHud(self)
@@ -342,7 +342,7 @@ function onUpdate(self, dt)
     end
   end
   self:move(self.pace)
-  body:walk(self.pace, toFoe ~= nil and not sprint)
+  body:walk(self.pace)
 
   if self.position.y < -30 then -- fell off the world
     comeBack(self)

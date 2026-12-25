@@ -94,16 +94,52 @@ parameters (`speed`, `grounded`, a `jump` trigger) instead of calling `play` at 
 ```
 
 - **`params`**: a name to `"float"`, `"bool"` or `"trigger"`, or to `{ "type", "default", "source" }`. A bool is 0 or 1; a
-  trigger stays raised until a transition that waits for it fires, which uses it up. `source` (`speed`: horizontal
-  speed, `verticalSpeed`, `grounded`) feeds the parameter every frame from the entity's `CharacterController`.
+  trigger stays raised until a transition that waits for it fires, which uses it up. `source` feeds the parameter every
+  frame from the entity's `CharacterController`: `speed` (how fast it moves over the ground), `forwardSpeed` and
+  `sideSpeed` (the same movement against where the entity faces: ahead and to its right, negative going back and to its
+  left), `verticalSpeed` or `grounded`.
 - **`states`** (a list, the first is the default unless `"default"` names one): a `name` and either a `clip`, or a `blend` over a float
   parameter: `clips` is a list of `{ "clip", "at" }`, and between two neighbours the two clips are mixed by where the value
-  falls (one clip alone beyond the ends). A blend's clips play in step, whatever their lengths. Also `speed` (1) and `loop` (true).
+  falls (one clip alone beyond the ends). A blend's clips play in step, whatever their lengths. A clip's own `speed` (1, above
+  0) makes it go faster in the mix: the same walk can be there twice, at its own pace and quicker. Two parameters make a
+  [blend in every direction](#walking-in-every-direction). A state also has `speed` (1) and `loop` (true).
 - **`transitions`** (checked in order, at most one fires per frame): `from` a state name or `"any"` (default; it never
   restarts the state it is in), `to`, `fade` seconds (0.2), `exitTime` (the share of the state's clip played before it may
   fire, 1 is the end; a transition with neither `exitTime` nor `when` waits for 1), and `when`, a list of conditions that
   must all hold: `{ "param", "op", "value" }` with `op` one of `>`, `<`, `>=`, `<=`, `==`, `!=` (floats), `"true"` or
   `"false"` (bool; the default for a bool), `"trigger"` (the default for a trigger).
+
+### Walking in every direction
+
+A character that faces its enemy while it moves walks ahead, back and to the sides. Give the blend **two parameters**, and
+each clip its place on the plane they make (the first is x, the second y):
+
+```json
+"params": {
+  "side":    { "type": "float", "source": "sideSpeed" },
+  "forward": { "type": "float", "source": "forwardSpeed" }
+},
+"states": [
+  { "name": "locomotion", "blend": { "param": ["side", "forward"], "clips": [
+    { "clip": "Idle",         "at": [0, 0] },
+    { "clip": "Walk",         "at": [0, 1.5] },
+    { "clip": "Run",          "at": [0, 4] },
+    { "clip": "Strafe_Left",  "at": [-3, 0] },
+    { "clip": "Strafe_Right", "at": [3, 0] },
+    { "clip": "Walk_Back",    "at": [0, -1.5] },
+    { "clip": "Walk_Back",    "at": [0, -3], "speed": 2 }
+  ] } }
+]
+```
+
+At its place a clip plays alone; anywhere else the ones around the values are mixed, so diagonals need no clips of their
+own. The places can be anywhere, in any number and order; beyond the farthest one, the clips on that side go on. Put each at
+the velocity its feet cover, in units per second, and they do not slide. At most 8 clips are mixed at a time, those with
+the largest shares.
+
+`forwardSpeed` and `sideSpeed` come from the entity's own `CharacterController`. When the model is a child of the
+character, or turns on its own, leave the sources out and set the parameters from the script, as
+[`knight.lua`](../examples/assets/games/knight/scripts/knight.lua) does.
 
 The file is read once and again when it changes on disk. A missing or invalid file is logged with the reason and the
 machine does nothing. Scene and prefab files store the component as `"AnimationStateMachine": { "path": "animators/character.json",
@@ -134,7 +170,7 @@ and its weight now (read only).
 View > Animator (or "Open in Animator" in a Properties section, or double-click a file under `animators/` in Assets) opens a state machine file as a node graph. Each layer has its own canvas (the tabs above it), with the parameters on the left and the selected state, transition, layer or parameter on the right.
 
 The timeline strip under the canvas shows the selected state's events on its clip (the "Timeline" button in the toolbar hides it). Each row is an event name; points are diamonds, windows are bars. The ruler is normalized (0 to 1), with seconds and frames when the clip's length is known (30 fps; a blend's cycle is normalized only). A drag moves a point or a whole window, or one edge of a window, snapped to frames (or to 0.01 when the length is unknown); hold Alt to move freely. Double-click on a row adds that name there; double-click below the rows, or "+ Event", asks for a name and point or window at the playhead. Right-click an event to rename it (or every event of its name in the state), convert it between point and window, or delete it; Delete removes the selected event. The playhead follows the running state, or can be dragged on the ruler when the state is not running. Events stay sorted by their start within a state.
-- **Edit:** right-click the canvas for New state or New blend state, right-click a node for Set default, Make transition (then click the target) or Delete. Shift+drag from a node onto another makes a transition. Drag nodes to place them, middle-drag, Alt+drag or right-drag to pan, the wheel to zoom, F to frame all. While the window has the keyboard (or the mouse is over its canvas), Delete and Ctrl+C/V/D act on the canvas selection, not on the scene. Delete removes the selection. A transition's conditions, its priority among the transitions from the same state (Move up/Move down) and a state's clip, blend, speed, loop, root motion, foot IK and events are edited in the inspector.
+- **Edit:** right-click the canvas for New state or New blend state, right-click a node for Set default, Make transition (then click the target) or Delete. Shift+drag from a node onto another makes a transition. Drag nodes to place them, middle-drag, Alt+drag or right-drag to pan, the wheel to zoom, F to frame all. While the window has the keyboard (or the mouse is over its canvas), Delete and Ctrl+C/V/D act on the canvas selection, not on the scene. Delete removes the selection. A transition's conditions, its priority among the transitions from the same state (Move up/Move down) and a state's clip, blend, speed, loop, root motion, foot IK and events are edited in the inspector. A blend by two parameters ("And by") shows its clips on a plane (the first parameter across, the second up): drag them to their places. While the game plays, an orange dot is where the parameters are, and each clip is as solid as its share of the pose.
 - **Save:** Save writes the file in a compact layout (short objects on one line), keeping keys the editor does not know. A file that does not load is shown in red, and Save asks before writing it.
 - **Undo:** each edit is an undo step, shared with Ctrl+Z for the scene. Revert drops the unsaved edits.
 - **Live reload:** every valid edit that changes the machine (node moves do not) reaches the running machines at once (in edit mode and in Play), without restarting the scene. A running machine keeps its state if that state still exists, else it goes to the default, and keeps its parameter values. A file that fails to load keeps the last version that did running (the error goes to the log). Its live state shows a progress bar of the clip it plays.
@@ -173,7 +209,7 @@ as it always did.
 - **`additive`**: instead of replacing the pose below, the layer adds what its clip does beyond a reference pose: the
   rotation change (the reference's inverse times the clip's, applied in the node's own space after what is below), the
   difference of the positions, and the ratio of the scales, all scaled by weight and mask. The reference is the first frame
-  of the state's clip, or of the clip the state's `"reference"` names; a blend state uses the first frames of its two clips,
+  of the state's clip, or of the clip the state's `"reference"` names; a blend state uses the first frames of its clips,
   mixed by the blend, and a state's own reference is used for the whole state, so give a layer's states the same
   `reference` when they should not shift the pose against each other. A node the clip does not animate adds nothing.
 - Entering a state that plays something: the layer's presence rises from 0 to 1 over the transition's `fade`, showing only
@@ -192,7 +228,8 @@ hero.animationState("upper");
 ```
 
 In Lua: `hero:animationLayerState("upper")`. [`examples/assets/games/knight/animators/knight.json`](../examples/assets/games/knight/animators/knight.json) is the knight's
-machine: a locomotion blend by `speed` (Idle, Walking_A and Running_A at the speeds their feet cover, so they do not slide),
+machine: a locomotion blend by `side` and `forward` (idle, walking, running, strafing and walking back, at the speeds their
+feet cover, so they do not slide),
 jump, landing, dodge and death in the base, an `upper` layer for the sword swings (two in a combo if the button is pressed
 again) and the shield, and an additive `hit` layer. [`examples/assets/games/knight/scenes/character.json`](../examples/assets/games/knight/scenes/character.json) puts it
 in a small level with [`examples/assets/games/knight/scripts/knight.lua`](../examples/assets/games/knight/scripts/knight.lua) (`./bin/engine scene ../examples/assets/games/knight/scenes/character.json`:

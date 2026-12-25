@@ -28,7 +28,7 @@ std::vector<glm::mat4> jointsOf(Engine &engine, const GameEntity &entity) {
 GameEntity knight(Engine &engine, int number, const glm::vec3 &at) {
   GameEntity entity = engine.create("Knight" + std::to_string(number), Desc(kKnight).at(at.x, at.y, at.z));
   entity.setAnimator(kAnimator);
-  entity.setParam("speed", 0.5f * static_cast<float>(number % 7));
+  entity.setParam("forward", 0.5f * static_cast<float>(number % 7));
   return entity;
 }
 } // namespace

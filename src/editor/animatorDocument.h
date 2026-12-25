@@ -4,6 +4,7 @@
 // a save. The node positions live under a top-level "editor" object, which the runtime reader ignores. Nothing here
 // knows ImGui or the engine: the window calls these operations, and the tests drive them alone.
 
+#include <glm/glm.hpp>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
@@ -112,6 +113,15 @@ public:
                 std::string &error);
   bool addBlendState(const std::string &layerName, const std::string &name, const std::string &param, float x, float y,
                      std::string &error);
+  // The parameters a state's "blend" reads: one, or two for clips placed on a plane
+  static std::vector<std::string> blendParams(const nlohmann::ordered_json &blend);
+  // Makes it read these (`y` empty: one). The clips keep their places along x, and are at 0 along a y they had not.
+  static void setBlendParams(nlohmann::ordered_json &blend, const std::string &x, const std::string &y);
+  // Where a clip of a blend is (y: 0 with one parameter)
+  static glm::vec2 blendPlace(const nlohmann::ordered_json &point);
+  static void setBlendPlace(nlohmann::ordered_json &point, glm::vec2 place, bool plane);
+  // A number dragged in the window, as it is written: 2.4, not 2.4000000953674316
+  static double tidy(float value);
   bool renameState(const std::string &layerName, const std::string &from, const std::string &to, std::string &error);
   bool deleteState(const std::string &layerName, const std::string &name, std::string &error);
   bool setDefault(const std::string &layerName, const std::string &name, std::string &error);

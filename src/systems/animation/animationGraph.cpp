@@ -3,6 +3,7 @@
 #include "systems/animation/animationGraph.h"
 
 #include <algorithm>
+#include <cmath>
 #include <nlohmann/json.hpp>
 
 using json = nlohmann::json;
@@ -12,6 +13,39 @@ int AnimationGraph::StateSet::findState(const std::string &name) const {
     if (states[i].name == name)
       return static_cast<int>(i);
   return -1;
+}
+
+// Each clip's share falls from 1 at its own point to 0 at every other one, along the line between the two, and the
+// least of those is what counts (gradient band interpolation, by Rune Skovbo Johansen). Unlike triangles between the
+// points, it takes them wherever they are, and a value outside them all is as good as one inside.
+void AnimationGraph::State::blendShares(glm::vec2 value, std::vector<float> &shares) const {
+  shares.assign(blend.size(), 0.0f);
+  if (blend.empty())
+    return;
+  if (std::isnan(value.x) || std::isnan(value.y)) { // nowhere: the first clip
+    shares[0] = 1.0f;
+    return;
+  }
+  value = glm::clamp(value, glm::vec2(-1.0e6f), glm::vec2(1.0e6f));
+  float sum = 0.0f;
+  for (size_t i = 0; i < blend.size(); ++i) {
+    float share = 1.0f;
+    for (size_t j = 0; j < blend.size() && share > 0.0f; ++j) {
+      const glm::vec2 toOther = blend[j].at - blend[i].at;
+      const float squared = glm::dot(toOther, toOther);
+      if (squared > 0.0f)
+        share = std::min(share, 1.0f - glm::dot(value - blend[i].at, toOther) / squared);
+      else if (j < i)
+        share = 0.0f; // two at one point: the first
+    }
+    shares[i] = std::max(share, 0.0f);
+    sum += shares[i];
+  }
+  if (sum <= 0.0f) { // rounding, very far away
+    shares[0] = sum = 1.0f;
+  }
+  for (float &share : shares)
+    share /= sum;
 }
 
 namespace {
@@ -124,12 +158,22 @@ bool parseStates(const json &list, const std::map<std::string, AnimationGraph::P
     state.reference = textOf(item, "reference");
     if (item.contains("blend")) {
       const json &blend = item["blend"];
-      state.blendParam = textOf(blend, "param");
-      auto param = params.find(state.blendParam);
-      if (param == params.end() || param->second.type != AnimationGraph::ParamType::Float) {
-        error =
-            "state \"" + state.name + "\": the blend needs a float parameter, \"" + state.blendParam + "\" is not one";
+      const json &names = blend.is_object() && blend.contains("param") ? blend["param"] : json();
+      const bool plane = names.is_array();
+      if (plane && (names.size() != 2 || !names[0].is_string() || !names[1].is_string())) {
+        error = "state \"" + state.name + "\": the blend's \"param\" is one float parameter, or a list of two";
         return false;
+      }
+      state.blendParam = plane ? names[0].get<std::string>() : textOf(blend, "param");
+      state.blendParamY = plane ? names[1].get<std::string>() : std::string();
+      for (const std::string *name : {&state.blendParam, &state.blendParamY}) {
+        if (name == &state.blendParamY && !plane)
+          continue;
+        auto param = params.find(*name);
+        if (param == params.end() || param->second.type != AnimationGraph::ParamType::Float) {
+          error = "state \"" + state.name + "\": the blend needs a float parameter, \"" + *name + "\" is not one";
+          return false;
+        }
       }
       if (!blend.contains("clips") || !blend["clips"].is_array() || blend["clips"].empty()) {
         error = "state \"" + state.name + "\": the blend needs a list of \"clips\"";
@@ -138,16 +182,33 @@ bool parseStates(const json &list, const std::map<std::string, AnimationGraph::P
       for (const json &point : blend["clips"]) {
         AnimationGraph::BlendPoint blendPoint;
         blendPoint.clip = textOf(point, "clip");
-        blendPoint.at = floatOf(point, "at", 0.0f);
         if (blendPoint.clip.empty()) {
           error = "state \"" + state.name + "\": a blend clip has no \"clip\"";
           return false;
         }
+        blendPoint.speed = floatOf(point, "speed", 1.0f);
+        if (!(blendPoint.speed > 0.0f)) { // the clips of a blend go through one cycle together, all forward
+          error =
+              "state \"" + state.name + "\": the \"speed\" of \"" + blendPoint.clip + "\" in the blend must be above 0";
+          return false;
+        }
+        if (plane) {
+          const json &at = point.contains("at") ? point["at"] : json();
+          if (!at.is_array() || at.size() != 2 || !at[0].is_number() || !at[1].is_number()) {
+            error = "state \"" + state.name + "\": with two parameters, the \"at\" of \"" + blendPoint.clip +
+                    "\" is a list of two numbers";
+            return false;
+          }
+          blendPoint.at = {at[0].get<float>(), at[1].get<float>()};
+        } else {
+          blendPoint.at.x = floatOf(point, "at", 0.0f);
+        }
         state.blend.push_back(blendPoint);
       }
-      std::stable_sort(
-          state.blend.begin(), state.blend.end(),
-          [](const AnimationGraph::BlendPoint &a, const AnimationGraph::BlendPoint &b) { return a.at < b.at; });
+      std::stable_sort(state.blend.begin(), state.blend.end(),
+                       [](const AnimationGraph::BlendPoint &a, const AnimationGraph::BlendPoint &b) {
+                         return a.at.x != b.at.x ? a.at.x < b.at.x : a.at.y < b.at.y;
+                       });
     } else if (item.contains("clip") && item["clip"].is_string()) {
       state.clip = item["clip"].get<std::string>();
     } else if (allowEmpty) {
@@ -365,12 +426,17 @@ bool AnimationGraph::parse(const json &data, AnimationGraph &graph, std::string 
       const std::string source = textOf(spec, "source");
       if (source == "speed")
         param.source = Source::Speed;
+      else if (source == "forwardSpeed")
+        param.source = Source::ForwardSpeed;
+      else if (source == "sideSpeed")
+        param.source = Source::SideSpeed;
       else if (source == "verticalSpeed")
         param.source = Source::VerticalSpeed;
       else if (source == "grounded")
         param.source = Source::Grounded;
       else if (!source.empty()) {
-        error = "parameter \"" + name + "\" has source \"" + source + "\" (speed, verticalSpeed or grounded)";
+        error = "parameter \"" + name + "\" has source \"" + source +
+                "\" (speed, forwardSpeed, sideSpeed, verticalSpeed or grounded)";
         return false;
       }
       graph.params[name] = param;

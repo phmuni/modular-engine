@@ -282,6 +282,9 @@ function onUpdate(self, dt)
   end
 
   -- What the machine of the model needs, as for the player
-  self.model:setParam("speed", self:agentVelocity():length())
+  local velocity = self:agentVelocity()
+  self.model:setParam("speed", velocity:length())
+  self.model:setParam("forward", velocity:dot(self.forward))
+  self.model:setParam("side", velocity:dot(self.right))
   self.model:setParam("grounded", self.onGround)
 end

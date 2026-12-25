@@ -59,43 +59,6 @@ float advance(float time, float delta, float duration, bool loop, bool &finished
   return time;
 }
 
-// Moves a playback's clock on. A blend's `time` is the phase of the cycle, which goes at the pace of the mix of the two
-// lengths; a single clip's is in seconds.
-float stepClock(float time, float deltaTime, float speed, bool loop, const AnimationClip &clip,
-                const AnimationClip *blendClip, float weight, bool &finished) {
-  if (!blendClip)
-    return advance(time, deltaTime * speed, clip.duration, loop, finished);
-  const float mix = std::clamp(weight, 0.0f, 1.0f);
-  const float duration = clip.duration + (blendClip->duration - clip.duration) * mix;
-  return advance(time, duration > 0.0f ? deltaTime * speed / duration : 0.0f, 1.0f, loop, finished);
-}
-
-// How long one cycle of a clip, or of the blend of two, takes, in seconds
-float cycleLength(const AnimationClip &clip, const AnimationClip *blendClip, float weight) {
-  if (!blendClip)
-    return clip.duration;
-  return clip.duration + (blendClip->duration - clip.duration) * std::clamp(weight, 0.0f, 1.0f);
-}
-
-// Where a playback's clock is in the cycle, 0 to 1 (a blend's `time` already is)
-float cycleShare(float time, const AnimationClip &clip, const AnimationClip *blendClip) {
-  return blendClip ? time : clip.duration > 0.0f ? time / clip.duration : 0.0f;
-}
-
-// The pose of a clip, or of two mixed by `weight` (then `time` is the phase)
-void sampleClock(const MeshAnimation &animation, const AnimationClip &clip, const AnimationClip *blendClip,
-                 float weight, float time, std::vector<NodePose> &pose, std::vector<NodePose> &scratch,
-                 const uint8_t *active = nullptr) {
-  if (!blendClip) {
-    ClipSampling::sample(animation, clip, time, pose, active);
-    return;
-  }
-  ClipSampling::sample(animation, clip, time * clip.duration, pose, active);
-  ClipSampling::sample(animation, *blendClip, time * blendClip->duration, scratch, active);
-  blendPoses(scratch, pose, std::clamp(weight, 0.0f, 1.0f), active);
-  pose.swap(scratch);
-}
-
 const AnimationClip *findClip(const MeshAnimation &animation, const std::string &name) {
   if (animation.clips.empty())
     return nullptr;
@@ -105,32 +68,22 @@ const AnimationClip *findClip(const MeshAnimation &animation, const std::string 
   return index >= 0 ? &animation.clips[index] : nullptr;
 }
 
-// The two clips a blend state plays at this parameter value and how far toward the second (0 to 1): the clips at either
-// side of the value, or one clip twice beyond the ends
-void blendPair(const AnimationGraph::State &state, float value, const AnimationGraph::BlendPoint *&first,
-               const AnimationGraph::BlendPoint *&second, float &weight) {
-  const auto &points = state.blend;
-  weight = 0.0f;
-  if (!(value > points.front().at)) { // (a value that is not a number too)
-    first = second = &points.front();
-  } else if (value >= points.back().at) {
-    first = second = &points.back();
-  } else {
-    size_t upper = 0;
-    while (points[upper].at <= value)
-      ++upper;
-    first = &points[upper - 1];
-    second = &points[upper];
-    weight = (value - first->at) / (second->at - first->at);
-  }
-}
-
 float paramValue(const AnimationStateMachine &machine, const AnimationGraph &graph, const std::string &name) {
   auto value = machine.params.find(name);
   if (value != machine.params.end())
     return value->second;
   auto declared = graph.params.find(name);
   return declared != graph.params.end() ? declared->second.initial : 0.0f;
+}
+
+// How much of each clip of a blend state plays with the parameters as they are
+std::vector<float> &sharesNow(const AnimationGraph::State &state, const AnimationStateMachine &machine,
+                              const AnimationGraph &graph) {
+  thread_local std::vector<float> shares;
+  state.blendShares({paramValue(machine, graph, state.blendParam),
+                     state.blendParamY.empty() ? 0.0f : paramValue(machine, graph, state.blendParamY)},
+                    shares);
+  return shares;
 }
 
 bool holds(const AnimationGraph::Condition &condition, float value) {
@@ -163,17 +116,20 @@ int stepStates(const AnimationGraph::StateSet &set, int current, float &stateTim
   const AnimationGraph::State &state = set.states[current];
   stateTime += deltaTime * std::fabs(state.speed);
 
-  // How long the state's clip is now (a blend's is the mix of its two), to measure exit times by
+  // How long the state's clip is now (a blend's is the mix of its clips'), to measure exit times by
   float duration = 0.0f;
-  const AnimationGraph::BlendPoint *first = nullptr, *second = nullptr;
-  float weight = 0.0f;
-  if (!state.blend.empty())
-    blendPair(state, paramValue(machine, graph, state.blendParam), first, second, weight);
-  if (animation && !state.empty) {
-    const int a = animation->findClip(first ? first->clip : state.clip);
-    const int b = second ? animation->findClip(second->clip) : a;
-    if (a >= 0 && b >= 0)
-      duration = animation->clips[a].duration + (animation->clips[b].duration - animation->clips[a].duration) * weight;
+  if (animation && state.blend.empty() && !state.empty) {
+    if (const int clip = animation->findClip(state.clip); clip >= 0)
+      duration = animation->clips[clip].duration;
+  } else if (animation && !state.blend.empty()) {
+    const std::vector<float> &shares = sharesNow(state, machine, graph);
+    float found = 0.0f;
+    for (size_t i = 0; i < shares.size(); ++i)
+      if (const int clip = shares[i] > 0.0f ? animation->findClip(state.blend[i].clip) : -1; clip >= 0) {
+        duration += animation->clips[clip].duration / state.blend[i].speed * shares[i];
+        found += shares[i];
+      }
+    duration = found > 0.0f ? duration / found : 0.0f;
   }
   // Without a clip to measure, a wait for the end of it is over
   const float played = duration > 0.0f ? stateTime / duration : 1.0e9f;
@@ -201,19 +157,39 @@ int stepStates(const AnimationGraph::StateSet &set, int current, float &stateTim
   return -1;
 }
 
-// Points the playback at what a blend state plays at the parameter's value now
+// Points the playback at what a blend state plays at the parameters' values now
 void driveState(Animator &playback, const AnimationGraph::State &state, const AnimationStateMachine &machine,
                 const AnimationGraph &graph) {
   playback.speed = state.speed;
   playback.loop = state.loop;
   if (state.blend.empty())
     return;
-  const AnimationGraph::BlendPoint *first = nullptr, *second = nullptr;
-  float weight = 0.0f;
-  blendPair(state, paramValue(machine, graph, state.blendParam), first, second, weight);
-  playback.clip = first->clip;
-  playback.blendClip = second->clip;
-  playback.blendWeight = weight;
+  const std::vector<float> &shares = sharesNow(state, machine, graph);
+  size_t count = 0;
+  for (size_t i = 0; i < shares.size(); ++i) {
+    if (shares[i] <= 0.0f)
+      continue;
+    if (count == playback.blend.size())
+      playback.blend.emplace_back();
+    playback.blend[count].clip = state.blend[i].clip;
+    playback.blend[count].speed = state.blend[i].speed;
+    playback.blend[count++].share = shares[i];
+  }
+  playback.blend.resize(count);
+  playback.clip = playback.blend.front().clip;
+}
+
+void warnOfMissingClips(const MeshAnimation *animation, const AnimationGraph::State &state, const std::string &where,
+                        Entity entity) {
+  const auto check = [&](const std::string &clip) {
+    if (animation && animation->findClip(clip) < 0)
+      LOG_W("[Animation] %s plays the clip \"%s\", which entity %d's model does not have", where.c_str(), clip.c_str(),
+            entity);
+  };
+  if (state.blend.empty())
+    check(state.clip);
+  for (const AnimationGraph::BlendPoint &point : state.blend)
+    check(point.clip);
 }
 
 // An angle brought to -pi..pi
@@ -260,15 +236,6 @@ glm::vec4 channelValue(const AnimationClip &clip, const AnimationChannel &channe
   return isRotation ? glm::vec4(glm::normalize(glm::vec4(value))) : value;
 }
 
-// How far a clock moves in one frame: seconds for a clip, shares of the cycle for a blend (as stepClock moves it)
-float clockTravel(float deltaTime, float speed, const AnimationClip &clip, const AnimationClip *blendClip,
-                  float weight) {
-  if (!blendClip)
-    return deltaTime * speed;
-  const float duration = cycleLength(clip, blendClip, weight);
-  return duration > 0.0f ? deltaTime * speed / duration : 0.0f;
-}
-
 // The layer's own clock of presence: moves toward where the state it is in wants it
 void movePresence(AnimationStateMachine::LayerState &layer, float deltaTime) {
   const float step = layer.presenceRate * deltaTime;
@@ -278,6 +245,59 @@ void movePresence(AnimationStateMachine::LayerState &layer, float deltaTime) {
     layer.presence = std::max(layer.presenceTarget, layer.presence - step);
 }
 } // namespace
+
+// --- The clips of a playback -------------------------------------------------------------------------------------
+
+AnimationSystem::ClipMix AnimationSystem::ClipMix::of(const MeshAnimation &animation, const std::string &clip,
+                                                      const std::vector<ClipShare> &blend) {
+  ClipMix mix;
+  if (blend.empty()) {
+    if (const AnimationClip *found = findClip(animation, clip))
+      mix.parts[mix.count++] = {found, 1.0f, 1.0f};
+    return mix;
+  }
+  mix.phase = true;
+  for (const ClipShare &each : blend) {
+    const AnimationClip *found = each.share > 0.0f ? findClip(animation, each.clip) : nullptr;
+    if (!found)
+      continue; // the model has not this one: the others are the whole pose
+    if (mix.count < kMost) {
+      mix.parts[mix.count++] = {found, each.share, each.speed};
+      continue;
+    }
+    Part &least = *std::min_element(mix.parts.begin(), mix.parts.end(),
+                                    [](const Part &a, const Part &b) { return a.share < b.share; });
+    if (least.share < each.share)
+      least = {found, each.share, each.speed};
+  }
+  float sum = 0.0f;
+  for (const Part &part : mix)
+    sum += part.share;
+  for (int i = 0; i < mix.count; ++i)
+    mix.parts[i].share /= sum;
+  return mix;
+}
+
+float AnimationSystem::ClipMix::length() const {
+  float seconds = 0.0f;
+  for (const Part &part : *this)
+    seconds += part.clip->duration / part.speed * part.share;
+  return seconds;
+}
+
+float AnimationSystem::ClipMix::travel(float deltaTime, float speed) const {
+  if (!phase)
+    return deltaTime * speed;
+  const float seconds = length();
+  return seconds > 0.0f ? deltaTime * speed / seconds : 0.0f;
+}
+
+float AnimationSystem::ClipMix::cycle(float time) const {
+  if (phase)
+    return time;
+  const float seconds = length();
+  return seconds > 0.0f ? time / seconds : 0.0f;
+}
 
 // --- Root motion ------------------------------------------------------------------------------------------------
 
@@ -400,28 +420,29 @@ AnimationSystem::RootSample AnimationSystem::rootMove(const MeshAnimation &anima
           wrapPi(end.yaw - a.yaw) + wrapPi(b.yaw - start.yaw) + whole * wrapPi(end.yaw - start.yaw)};
 }
 
-AnimationSystem::RootSample AnimationSystem::rootMoveOf(const MeshAnimation &animation, const AnimationClip &clip,
-                                                        const AnimationClip *blend, float weight, int node, float from,
-                                                        float to, bool loop) {
-  if (!blend)
-    return rootMove(animation, clip, node, from, to, loop);
-  // A blend's clocks are phases: each clip is at its own length times the phase, mixed like the pose is
-  const float mix = std::clamp(weight, 0.0f, 1.0f);
-  const RootSample a = rootMove(animation, clip, node, from * clip.duration, to * clip.duration, loop);
-  const RootSample b = rootMove(animation, *blend, node, from * blend->duration, to * blend->duration, loop);
-  return {glm::mix(a.position, b.position, mix), glm::mix(a.yaw, b.yaw, mix)};
+AnimationSystem::RootSample AnimationSystem::rootMoveOf(const MeshAnimation &animation, const ClipMix &clips, int node,
+                                                        float from, float to, bool loop) {
+  RootSample moved;
+  for (const ClipMix::Part &part : clips) {
+    const float seconds = clips.phase ? part.clip->duration : 1.0f; // of the clip, in one unit of the clock
+    const RootSample own = rootMove(animation, *part.clip, node, from * seconds, to * seconds, loop);
+    moved.position += own.position * part.share;
+    moved.yaw += own.yaw * part.share;
+  }
+  return moved;
 }
 
-AnimationSystem::RootPin AnimationSystem::pinOf(const MeshAnimation &animation, const AnimationClip &clip,
-                                                const AnimationClip *blend, float weight, const RootMotion &motion,
-                                                int node) {
+AnimationSystem::RootPin AnimationSystem::pinOf(const MeshAnimation &animation, const ClipMix &clips,
+                                                const RootMotion &motion, int node) {
   // The root stays where the clip starts (mixed like the blend), so the mesh keeps the place it was drawn at on the
   // character, and what the root moved after that went to the character
-  RootSample start = rootSample(animation, clip, node, 0.0f);
-  if (blend) {
-    const RootSample other = rootSample(animation, *blend, node, 0.0f);
-    const float mix = std::clamp(weight, 0.0f, 1.0f);
-    start = {glm::mix(start.position, other.position, mix), glm::mix(start.yaw, other.yaw, mix)};
+  RootSample start;
+  const float first = clips.count > 0 ? rootSample(animation, *clips.begin()->clip, node, 0.0f).yaw : 0.0f;
+  start.yaw = first;
+  for (const ClipMix::Part &part : clips) {
+    const RootSample own = rootSample(animation, *part.clip, node, 0.0f);
+    start.position += own.position * part.share;
+    start.yaw += wrapPi(own.yaw - first) * part.share; // the short way round
   }
   return {node, start, motion.rotation};
 }
@@ -670,36 +691,35 @@ void AnimationSystem::update(float deltaTime) {
 
 bool AnimationSystem::advance(Entity entity, int slot, Animator &a, const MeshAnimation &animation, float deltaTime,
                               bool wanted, PlaybackPose &shown, const EventSource *events, RootExtract *root) {
-  const AnimationClip *clip = findClip(animation, a.clip);
-  if (!clip)
+  const ClipMix clips = ClipMix::of(animation, a.clip, a.blend);
+  if (clips.count == 0)
     return false;
-  const AnimationClip *blendClip = a.blendClip.empty() ? nullptr : findClip(animation, a.blendClip);
+  // Moves a playback's clock on, within the cycle of a blend or the length of a clip
+  const auto step = [deltaTime](const ClipMix &of, float time, float speed, bool loop, bool &finished) {
+    return ::advance(time, of.travel(deltaTime, speed), of.phase ? 1.0f : of.length(), loop, finished);
+  };
 
   // Root motion: how far the root bone goes this frame, taken out of the pose below
   const bool moving = root && root->node >= 0;
   RootSample mainMove;
   if (a.playing) {
-    if (moving && a.rootMotion.enabled && deltaTime > 0.0f) {
-      const float travel = clockTravel(deltaTime, a.speed, *clip, blendClip, a.blendWeight);
-      mainMove = rootMoveOf(animation, *clip, blendClip, a.blendWeight, root->node, a.time, a.time + travel, a.loop);
-    }
+    if (moving && a.rootMotion.enabled && deltaTime > 0.0f)
+      mainMove = rootMoveOf(animation, clips, root->node, a.time, a.time + clips.travel(deltaTime, a.speed), a.loop);
     bool finished = false;
-    const float before = events ? cycleShare(a.time, *clip, blendClip) : 0.0f;
-    const float length = events ? cycleLength(*clip, blendClip, a.blendWeight) : 0.0f;
-    a.time = stepClock(a.time, deltaTime, a.speed, a.loop, *clip, blendClip, a.blendWeight, finished);
+    const float before = events ? clips.cycle(a.time) : 0.0f;
+    const float length = events ? clips.length() : 0.0f;
+    a.time = step(clips, a.time, a.speed, a.loop, finished);
     if (finished)
       a.playing = false;
     // The events are the state's own, looked for where the clock of what is playing now went; what fades out is silent
     if (events && length > 0.0f)
-      moveEvents(entity, *events, a.loop, before, cycleShare(a.time, *clip, blendClip), deltaTime * a.speed / length);
+      moveEvents(entity, *events, a.loop, before, clips.cycle(a.time), deltaTime * a.speed / length);
   }
   if (wanted) {
-    shown.clip = clip;
-    shown.blend = blendClip;
-    shown.weight = a.blendWeight;
+    shown.clips = clips;
     shown.time = a.time;
     if (moving && a.rootMotion.enabled)
-      shown.pin = pinOf(animation, *clip, blendClip, a.blendWeight, a.rootMotion, root->node);
+      shown.pin = pinOf(animation, clips, a.rootMotion, root->node);
   }
   float mainWeight = 1.0f, fromWeight = 0.0f;
   RootSample fromMove;
@@ -720,30 +740,24 @@ bool AnimationSystem::advance(Entity entity, int slot, Animator &a, const MeshAn
       } else {
         a.fadeElapsed = a.fadeDuration; // the pose is gone (the playback was not looked at): no fade to run
       }
-    } else if (const AnimationClip *from = findClip(animation, a.fadeFrom)) {
-      const AnimationClip *fromBlend = a.fadeFromBlend.empty() ? nullptr : findClip(animation, a.fadeFromBlend);
+    } else if (const ClipMix from = ClipMix::of(animation, a.fadeFrom, a.fadeFromBlend); from.count > 0) {
       bool fromFinished = false;
       // What fades out keeps moving the character as much as it is still in the pose
       fromMoves = moving && a.fadeFromRootMotion.enabled;
-      if (fromMoves && deltaTime > 0.0f) {
-        const float travel = clockTravel(deltaTime, a.fadeFromSpeed, *from, fromBlend, a.fadeFromBlendWeight);
-        fromMove = rootMoveOf(animation, *from, fromBlend, a.fadeFromBlendWeight, root->node, a.fadeFromTime,
-                              a.fadeFromTime + travel, a.fadeFromLoop);
-      }
-      a.fadeFromTime = stepClock(a.fadeFromTime, deltaTime, a.fadeFromSpeed, a.fadeFromLoop, *from, fromBlend,
-                                 a.fadeFromBlendWeight, fromFinished);
+      if (fromMoves && deltaTime > 0.0f)
+        fromMove = rootMoveOf(animation, from, root->node, a.fadeFromTime,
+                              a.fadeFromTime + from.travel(deltaTime, a.fadeFromSpeed), a.fadeFromLoop);
+      a.fadeFromTime = step(from, a.fadeFromTime, a.fadeFromSpeed, a.fadeFromLoop, fromFinished);
       if (wanted) {
         shown.from = from;
-        shown.fromBlend = fromBlend;
-        shown.fromWeight = a.fadeFromBlendWeight;
         shown.fromTime = a.fadeFromTime;
         if (fromMoves)
-          shown.fromPin = pinOf(animation, *from, fromBlend, a.fadeFromBlendWeight, a.fadeFromRootMotion, root->node);
+          shown.fromPin = pinOf(animation, from, a.fadeFromRootMotion, root->node);
       }
     }
     shown.mix = mix;
     if (a.fadeElapsed >= a.fadeDuration) {
-      shown.from = nullptr; // nothing of it is left to see
+      shown.from = ClipMix(); // nothing of it is left to see
       shown.frozen = nullptr;
       a.fadeFrom.clear();
       a.fadeFromBlend.clear();
@@ -774,9 +788,9 @@ bool AnimationSystem::advance(Entity entity, int slot, Animator &a, const MeshAn
   }
   // Made now, so that the threads that sample them only read
   if (wanted)
-    for (const AnimationClip *each : {shown.clip, shown.blend, shown.from, shown.fromBlend})
-      if (each)
-        ClipSampling::clipBase(animation, *each);
+    for (const ClipMix *mix : {&shown.clips, &shown.from})
+      for (const ClipMix::Part &part : *mix)
+        ClipSampling::clipBase(animation, *part.clip);
   return true;
 }
 
@@ -792,15 +806,30 @@ void pinRoot(std::vector<NodePose> &pose, int node, const glm::vec3 &position, f
 }
 } // namespace
 
+void AnimationSystem::samplePose(const MeshAnimation &animation, const ClipMix &clips, float time,
+                                 const uint8_t *active, std::vector<NodePose> &pose, std::vector<NodePose> &scratch) {
+  float sum = 0.0f;
+  for (const ClipMix::Part &part : clips) {
+    const float at = clips.phase ? time * part.clip->duration : time;
+    if (sum <= 0.0f) {
+      ClipSampling::sample(animation, *part.clip, at, pose, active);
+    } else { // each takes its share of what is mixed so far
+      ClipSampling::sample(animation, *part.clip, at, scratch, active);
+      blendPoses(scratch, pose, part.share / (sum + part.share), active);
+      pose.swap(scratch);
+    }
+    sum += part.share;
+  }
+}
+
 void AnimationSystem::posePlayback(const MeshAnimation &animation, const PlaybackPose &shown, const uint8_t *active,
                                    std::vector<NodePose> &pose, PoseScratch &scratch) {
-  sampleClock(animation, *shown.clip, shown.blend, shown.weight, shown.time, pose, scratch.blend, active);
+  samplePose(animation, shown.clips, shown.time, active, pose, scratch.blend);
   pinRoot(pose, shown.pin.node, shown.pin.start.position, shown.pin.start.yaw, shown.pin.rotation);
   if (shown.frozen) {
     blendPoses(pose, *shown.frozen, shown.mix, active);
-  } else if (shown.from) {
-    sampleClock(animation, *shown.from, shown.fromBlend, shown.fromWeight, shown.fromTime, scratch.fade, scratch.blend,
-                active);
+  } else if (shown.from.count > 0) {
+    samplePose(animation, shown.from, shown.fromTime, active, scratch.fade, scratch.blend);
     pinRoot(scratch.fade, shown.fromPin.node, shown.fromPin.start.position, shown.fromPin.start.yaw,
             shown.fromPin.rotation);
     blendPoses(pose, scratch.fade, shown.mix, active);
@@ -950,17 +979,13 @@ void AnimationSystem::advanceLayers(Entity entity, AnimationStateMachine &machin
     shown.additive = layer.additive;
     if (layer.additive) {
       // What the clip does beyond its reference pose is added to what is below. The reference is the first frame of the
-      // state's `reference` clip, or of the clip itself (of both clips of a blend, mixed like the blend).
-      const Animator &playback = state.playback;
-      const AnimationClip *first = state.reference.empty() ? nullptr : findClip(animation, state.reference);
-      if (!first) {
-        first = findClip(animation, playback.clip);
-        if (!playback.blendClip.empty())
-          if (const AnimationClip *second = findClip(animation, playback.blendClip))
-            shown.referenceTo = &firstFrame(animation, *second);
-        shown.referenceMix = std::clamp(playback.blendWeight, 0.0f, 1.0f);
-      }
-      shown.reference = &firstFrame(animation, *first);
+      // state's `reference` clip, or of the clip itself (of every clip of a blend, mixed like the blend).
+      if (!state.reference.empty() && animation.findClip(state.reference) >= 0)
+        shown.reference = ClipMix::of(animation, state.reference, {});
+      else
+        shown.reference = shown.playback.clips;
+      for (int part = 0; part < shown.reference.count; ++part)
+        shown.referencePoses[part] = &firstFrame(animation, *shown.reference.parts[part].clip);
     }
     m_layerPoses.push_back(shown);
   }
@@ -988,20 +1013,22 @@ void AnimationSystem::poseLayer(const MeshAnimation &animation, const LayerPose 
     return;
   }
 
-  const std::vector<NodePose> &firstPose = *layer.reference;
-  for (size_t node = 0; node < count && node < firstPose.size(); ++node) {
+  for (size_t node = 0; node < count && node < layer.referencePoses[0]->size(); ++node) {
     if (active && !active[node])
       continue;
     const float w = layer.weight * (mask ? mask->weights[node] : 1.0f);
     if (w <= 0.0f)
       continue;
     const NodePose &current = over[node];
-    NodePose reference = firstPose[node];
-    if (layer.referenceTo && node < layer.referenceTo->size()) {
-      const NodePose &to = (*layer.referenceTo)[node];
-      reference.translation = glm::mix(reference.translation, to.translation, layer.referenceMix);
-      reference.rotation = glm::slerp(reference.rotation, to.rotation, layer.referenceMix);
-      reference.scale = glm::mix(reference.scale, to.scale, layer.referenceMix);
+    NodePose reference = (*layer.referencePoses[0])[node];
+    float sum = layer.reference.parts[0].share;
+    for (int part = 1; part < layer.reference.count; ++part) {
+      const NodePose &to = (*layer.referencePoses[part])[node];
+      const float share = layer.reference.parts[part].share;
+      sum += share;
+      reference.translation = glm::mix(reference.translation, to.translation, share / sum);
+      reference.rotation = glm::slerp(reference.rotation, to.rotation, share / sum);
+      reference.scale = glm::mix(reference.scale, to.scale, share / sum);
     }
     pose[node].translation += w * (current.translation - reference.translation);
     // The change of rotation, in the node's own space, applied after what is below
@@ -1035,14 +1062,13 @@ void AnimationSystem::crossfade(Entity entity, Animator &animator, const MeshAni
       animator.fadeFromFrozen = true;
       animator.fadeFromRootMotion = RootMotion(); // a pose held still moves nobody
     } else {
-      // What is on screen now is what it fades out, a blend of two clips whole, with its own speed and loop
+      // What is on screen now is what it fades out, a blend whole, with its own speed and loop
       std::string from = animator.clip;
       if (from.empty() && animation && !animation->clips.empty())
         from = animation->clips[0].name;
       animator.fadeFrom = from;
       animator.fadeFromTime = animator.time;
-      animator.fadeFromBlend = animator.blendClip;
-      animator.fadeFromBlendWeight = animator.blendWeight;
+      animator.fadeFromBlend = animator.blend;
       animator.fadeFromSpeed = animator.speed;
       animator.fadeFromLoop = previousLoop;
       animator.fadeFromFrozen = false;
@@ -1059,8 +1085,7 @@ void AnimationSystem::crossfade(Entity entity, Animator &animator, const MeshAni
     m_snapshots.erase(key);
   }
   animator.rootMotion = rootMotion;
-  animator.blendClip.clear();
-  animator.blendWeight = 0.0f;
+  animator.blend.clear();
   animator.clip = clip;
   animator.time = 0.0f;
 }
@@ -1424,20 +1449,19 @@ void AnimationSystem::enterState(Entity entity, AnimationStateMachine &machine, 
     fadeSeconds = 0.0f; // nothing to fade from
   }
   const MeshAnimation *animation = animationOf(entity);
+  warnOfMissingClips(animation, state, machine.path + ": state \"" + state.name + "\"", entity);
   const std::string &clip = state.blend.empty() ? state.clip : state.blend.front().clip;
-  if (animation && animation->findClip(clip) < 0)
-    LOG_W("[Animation] %s: state \"%s\" plays the clip \"%s\", which entity %d's model does not have",
-          machine.path.c_str(), state.name.c_str(), clip.c_str(), entity);
   crossfade(entity, *animator, animation, clip, fadeSeconds, state.loop, 0, state.rootMotion);
-  animator->speed = state.speed;
+  driveState(*animator, state, machine, graph); // a blend shows its mix at once, even in a game that is paused
   machine.state = state.name;
   machine.stateTime = 0.0f;
   machine.clockMoved = false;
   machine.manual = false;
 }
 
-void AnimationSystem::enterLayerState(Entity entity, AnimationStateMachine &machine, const AnimationGraph::Layer &layer,
+void AnimationSystem::enterLayerState(Entity entity, AnimationStateMachine &machine, const AnimationGraph &graph,
                                       int layerIndex, int index, float fadeSeconds) {
+  const AnimationGraph::Layer &layer = graph.layers[layerIndex];
   AnimationStateMachine::LayerState &runtime = machine.layers[layerIndex];
   const AnimationGraph::State &state = layer.states[index];
   closeWindows(entity, layer.name);
@@ -1452,14 +1476,13 @@ void AnimationSystem::enterLayerState(Entity entity, AnimationStateMachine &mach
     return; // the clip it played goes on while the layer fades out
 
   const MeshAnimation *animation = animationOf(entity);
+  warnOfMissingClips(animation, state, machine.path + ": state \"" + state.name + "\" of layer \"" + layer.name + "\"",
+                     entity);
   const std::string &clip = state.blend.empty() ? state.clip : state.blend.front().clip;
-  if (animation && animation->findClip(clip) < 0)
-    LOG_W("[Animation] %s: state \"%s\" of layer \"%s\" plays the clip \"%s\", which entity %d's model does not have",
-          machine.path.c_str(), state.name.c_str(), layer.name.c_str(), clip.c_str(), entity);
   // From nothing the new clip is all there is: the layer comes in by presence, not by a mix with what it last played
   const float mix = runtime.presence <= 0.0f ? 0.0f : fadeSeconds;
   crossfade(entity, runtime.playback, animation, clip, mix, state.loop, layerIndex + 1);
-  runtime.playback.speed = state.speed;
+  driveState(runtime.playback, state, machine, graph);
   runtime.reference = state.reference;
 }
 
@@ -1512,7 +1535,7 @@ int AnimationSystem::runMachine(Entity entity, AnimationStateMachine &machine, f
       closeWindows(entity, layer.name);
       machine.layers[i] = AnimationStateMachine::LayerState();
       machine.layers[i].name = layer.name;
-      enterLayerState(entity, machine, layer, static_cast<int>(i), layer.defaultState, 0.0f);
+      enterLayerState(entity, machine, graph, static_cast<int>(i), layer.defaultState, 0.0f);
     }
   }
 
@@ -1522,10 +1545,20 @@ int AnimationSystem::runMachine(Entity entity, AnimationStateMachine &machine, f
 
   // Parameters fed by the physics body
   if (const CharacterController *character = m_componentManager.tryGet<CharacterController>(entity)) {
+    // Ahead (-Z) and to the right of where the entity faces, as GameEntity::forward and right
+    const Transform *transform = m_componentManager.tryGet<Transform>(entity);
+    const float yaw = transform ? glm::radians(transform->rotation.y) : 0.0f;
+    const glm::vec2 velocity(character->velocity.x, character->velocity.z);
     for (const auto &[name, param] : graph.params) {
       switch (param.source) {
       case AnimationGraph::Source::Speed:
         machine.params[name] = std::hypot(character->velocity.x, character->velocity.z);
+        break;
+      case AnimationGraph::Source::ForwardSpeed:
+        machine.params[name] = glm::dot(velocity, glm::vec2(-std::sin(yaw), -std::cos(yaw)));
+        break;
+      case AnimationGraph::Source::SideSpeed:
+        machine.params[name] = glm::dot(velocity, glm::vec2(std::cos(yaw), -std::sin(yaw)));
         break;
       case AnimationGraph::Source::VerticalSpeed:
         machine.params[name] = character->velocity.y;
@@ -1561,7 +1594,7 @@ int AnimationSystem::runMachine(Entity entity, AnimationStateMachine &machine, f
     if (next < 0)
       continue;
     const std::string from = runtime.state;
-    enterLayerState(entity, machine, layer, static_cast<int>(i), next, fade);
+    enterLayerState(entity, machine, graph, static_cast<int>(i), next, fade);
     m_changes.push_back({entity, layer.name, from, runtime.state});
   }
   for (const std::string &name : used)

@@ -10,6 +10,7 @@
 #include "systems/animation/animationEvent.h"
 #include "systems/animation/animationGraph.h"
 #include "systems/animation/inverseKinematics.h"
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -237,8 +238,8 @@ private:
   const MeshAnimation *animationOf(Entity entity) const;
   void enterState(Entity entity, AnimationStateMachine &machine, const AnimationGraph &graph, int state,
                   float fadeSeconds);
-  void enterLayerState(Entity entity, AnimationStateMachine &machine, const AnimationGraph::Layer &layer,
-                       int layerIndex, int state, float fadeSeconds);
+  void enterLayerState(Entity entity, AnimationStateMachine &machine, const AnimationGraph &graph, int layerIndex,
+                       int state, float fadeSeconds);
   // Runs the machine; returns the index of the base state it is in afterwards (-1 when its file did not load), and
   // gives the definition it ran with to `held`
   int runMachine(Entity entity, AnimationStateMachine &machine, float deltaTime,
@@ -267,6 +268,28 @@ private:
   // works out the poses from those, by several threads at once: it only reads what is shared, and writes to what is
   // the character's own.
 
+  // The clips a playback plays now, in the model: one by its own clock, in seconds, or those of a blend, by the phase
+  // of their cycle
+  struct ClipMix {
+    static constexpr int kMost = 8; // more than a place in a blend has around it: the rest would hardly show
+    struct Part {
+      const AnimationClip *clip = nullptr;
+      float share = 0.0f;
+      float speed = 1.0f;
+    };
+    std::array<Part, kMost> parts;
+    int count = 0;
+    bool phase = false;
+
+    const Part *begin() const { return parts.data(); }
+    const Part *end() const { return parts.data() + count; }
+    // Seconds one cycle takes: a blend goes at the pace of the mix of its clips' lengths
+    float length() const;
+    // How far the clock moves in a frame, and where it is in the cycle, 0 to 1
+    float travel(float deltaTime, float speed) const;
+    float cycle(float time) const;
+    static ClipMix of(const MeshAnimation &animation, const std::string &clip, const std::vector<ClipShare> &blend);
+  };
   struct RootSample {
     glm::vec3 position{0.0f};
     float yaw = 0.0f; // radians
@@ -277,15 +300,15 @@ private:
     RootSample start;
     bool rotation = false;
   };
-  // What a playback shows in a frame: a clip, or two mixed by `weight`, over what it fades out of by `mix` (1: all of
-  // it): another playback, or a pose kept when a fade was interrupted
+  // What a playback shows in a frame: a clip, or several mixed, over what it fades out of by `mix` (1: all of it):
+  // another playback, or a pose kept when a fade was interrupted
   struct PlaybackPose {
-    const AnimationClip *clip = nullptr, *blend = nullptr;
-    float weight = 0.0f, time = 0.0f;
+    ClipMix clips;
+    float time = 0.0f;
     RootPin pin;
     float mix = 1.0f;
-    const AnimationClip *from = nullptr, *fromBlend = nullptr;
-    float fromWeight = 0.0f, fromTime = 0.0f;
+    ClipMix from; // none: it fades out of no playback
+    float fromTime = 0.0f;
     RootPin fromPin;
     const std::vector<NodePose> *frozen = nullptr;
     std::vector<NodePose> *keep = nullptr; // where the pose shown is kept, while a fade may be interrupted
@@ -303,9 +326,9 @@ private:
     PlaybackPose playback;
     float weight = 0.0f;
     const Mask *mask = nullptr;
-    bool additive = false; // measured from `reference`, or from it and `referenceTo` mixed by `referenceMix`
-    const std::vector<NodePose> *reference = nullptr, *referenceTo = nullptr;
-    float referenceMix = 0.0f;
+    bool additive = false; // measured from the first frames of these clips, mixed by their shares
+    ClipMix reference;
+    std::array<const std::vector<NodePose> *, ClipMix::kMost> referencePoses{};
   };
   struct FootRig;
   struct FootState;
@@ -362,6 +385,9 @@ private:
   std::unordered_map<Entity, Posed> m_posed;
   // How long a character may keep a pose, in seconds (0: posed every frame)
   float poseInterval(const Model &model, const Transform *transform) const;
+  // The pose of a playback's clips, mixed
+  static void samplePose(const MeshAnimation &animation, const ClipMix &clips, float time, const uint8_t *active,
+                         std::vector<NodePose> &pose, std::vector<NodePose> &scratch);
   static void posePlayback(const MeshAnimation &animation, const PlaybackPose &shown, const uint8_t *active,
                            std::vector<NodePose> &pose, PoseScratch &scratch);
   static void poseLayer(const MeshAnimation &animation, const LayerPose &layer, std::vector<NodePose> &pose,
@@ -429,14 +455,14 @@ private:
   void handOverRootMotion(Entity entity, const RootExtract &extract, float deltaTime);
   const RootNode &rootNodeOf(const MeshAnimation &animation, const std::string &name, uint32_t meshHandle);
   RootSample rootSample(const MeshAnimation &animation, const AnimationClip &clip, int node, float time);
-  // How far the root node moved (position, yaw) while the clock of a clip, or of a blend of two (then the times are
-  // phases), went from `from` to `to`: laps of a loop, a clip that stops at its ends and a clock going backward counted
+  // How far the root node moved (position, yaw) while the clock of a clip went from `from` to `to`: laps of a loop, a
+  // clip that stops at its ends and a clock going backward counted
   RootSample rootMove(const MeshAnimation &animation, const AnimationClip &clip, int node, float from, float to,
                       bool loop);
-  RootSample rootMoveOf(const MeshAnimation &animation, const AnimationClip &clip, const AnimationClip *blend,
-                        float weight, int node, float from, float to, bool loop);
-  RootPin pinOf(const MeshAnimation &animation, const AnimationClip &clip, const AnimationClip *blend, float weight,
-                const RootMotion &motion, int node);
+  // The same for the clips of a playback, mixed (for a blend, `from` and `to` are phases)
+  RootSample rootMoveOf(const MeshAnimation &animation, const ClipMix &clips, int node, float from, float to,
+                        bool loop);
+  RootPin pinOf(const MeshAnimation &animation, const ClipMix &clips, const RootMotion &motion, int node);
 
   // ---- Inverse kinematics (animationSystemIK.cpp) ----
   struct FootRig {
