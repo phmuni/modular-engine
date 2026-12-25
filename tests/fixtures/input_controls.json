@@ -1,0 +1,5 @@
+{
+  "axes": { "moveX": ["A/D", "gamepad:leftx"], "moveY": ["gamepad:-lefty"] },
+  "actions": { "jump": ["Space", "gamepad:south"], "attack": ["mouse:left", "gamepad:west"] },
+  "labels": { "moveX": ["Left", "Right"], "jump": "Leap" }
+}

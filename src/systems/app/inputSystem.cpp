@@ -121,6 +121,8 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
   };
   while (poll()) {
     noteDevice(event);
+    if (takeForRebind(event))
+      continue;
     // While the editor's camera flies the mouse only turns it: the cursor stays where the button went down, for the
     // panels too, which would light up as it went by
     if (m_editorFlying && event.type == SDL_EVENT_MOUSE_MOTION) {
@@ -250,6 +252,8 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
       if (it != m_gamepads.end()) {
         SDL_CloseGamepad(it->second.gamepad);
         m_gamepads.erase(it);
+        releaseTakenAxis();
+        ++m_labelsRevision;
         LOG_I("[Input] Gamepad disconnected (%d left)", getGamepadCount());
       }
       break;
@@ -276,8 +280,13 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
       const int axis = event.gaxis.axis;
       if (it != m_gamepads.end() && axis >= 0 && axis < SDL_GAMEPAD_AXIS_COUNT)
         it->second.axes[axis] = std::clamp(static_cast<float>(event.gaxis.value) / 32767.0f, -1.0f, 1.0f);
+      releaseTakenAxis();
       break;
     }
+
+    case SDL_EVENT_KEYMAP_CHANGED:
+      ++m_labelsRevision;
+      break;
 
     case SDL_EVENT_DROP_FILE:
       if (event.drop.data)
@@ -297,10 +306,10 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
   processToggleKeys(systemManager);
 
   // Actions now and a frame ago, for pressed and released
-  for (auto &[name, bindings] : m_actions) {
+  for (const auto &[name, control] : m_controls.actions()) {
     auto &held = m_actionStates[name];
     held.second = held.first;
-    held.first = readAction(bindings);
+    held.first = readAction(control.now);
   }
 }
 
@@ -405,127 +414,20 @@ void InputSystem::openGamepad(SDL_JoystickID id) {
     return;
   }
   m_gamepads[id].gamepad = gamepad;
+  ++m_labelsRevision;
   const char *name = SDL_GetGamepadName(gamepad);
   LOG_I("[Input] Gamepad connected: %s", name ? name : "unnamed");
 }
 
-// --- Bindings ---------------------------------------------------------------------------------------------------
-
-InputBinding InputBinding::keyboard(SDL_Scancode key) {
-  InputBinding binding;
-  binding.kind = Kind::Key;
-  binding.key = key;
-  return binding;
-}
-
-InputBinding InputBinding::keys(SDL_Scancode negative, SDL_Scancode positive) {
-  InputBinding binding;
-  binding.kind = Kind::KeyPair;
-  binding.key = negative;
-  binding.positiveKey = positive;
-  return binding;
-}
-
-InputBinding InputBinding::mouse(MouseButton button) {
-  InputBinding binding;
-  binding.kind = Kind::MouseButton;
-  binding.mouseButton = button;
-  return binding;
-}
-
-InputBinding InputBinding::gamepad(SDL_GamepadButton button) {
-  InputBinding binding;
-  binding.kind = Kind::GamepadButton;
-  binding.gamepadButton = button;
-  return binding;
-}
-
-InputBinding InputBinding::gamepad(SDL_GamepadAxis axis, float scale) {
-  InputBinding binding;
-  binding.kind = Kind::GamepadAxis;
-  binding.gamepadAxis = axis;
-  binding.scale = scale;
-  return binding;
-}
-
-namespace {
-// The face buttons by position, the same on every brand of gamepad (SDL calls them a, b, x, y)
-constexpr std::pair<const char *, SDL_GamepadButton> kFaceButtons[] = {{"south", SDL_GAMEPAD_BUTTON_SOUTH},
-                                                                       {"east", SDL_GAMEPAD_BUTTON_EAST},
-                                                                       {"west", SDL_GAMEPAD_BUTTON_WEST},
-                                                                       {"north", SDL_GAMEPAD_BUTTON_NORTH}};
-constexpr std::pair<const char *, MouseButton> kMouseNames[] = {
-    {"left", MouseButton::Left}, {"middle", MouseButton::Middle}, {"right", MouseButton::Right}};
-} // namespace
-
-std::optional<InputBinding> InputBinding::parse(const std::string &name) {
-  if (name.rfind("mouse:", 0) == 0) {
-    for (const auto &[label, button] : kMouseNames)
-      if (name.substr(6) == label)
-        return mouse(button);
-    return std::nullopt;
-  }
-  if (name.rfind("gamepad:", 0) == 0) {
-    std::string input = name.substr(8);
-    float scale = 1.0f;
-    if (!input.empty() && input[0] == '-') {
-      scale = -1.0f;
-      input = input.substr(1);
-    }
-    for (const auto &[face, button] : kFaceButtons)
-      if (input == face)
-        return gamepad(button);
-    if (const SDL_GamepadButton button = SDL_GetGamepadButtonFromString(input.c_str());
-        button != SDL_GAMEPAD_BUTTON_INVALID)
-      return gamepad(button);
-    if (const SDL_GamepadAxis axis = SDL_GetGamepadAxisFromString(input.c_str()); axis != SDL_GAMEPAD_AXIS_INVALID)
-      return gamepad(axis, scale);
-    return std::nullopt;
-  }
-  const size_t slash = name.find('/');
-  if (slash != std::string::npos && slash > 0 && slash + 1 < name.size()) {
-    const SDL_Scancode negative = SDL_GetScancodeFromName(name.substr(0, slash).c_str());
-    const SDL_Scancode positive = SDL_GetScancodeFromName(name.substr(slash + 1).c_str());
-    if (negative != SDL_SCANCODE_UNKNOWN && positive != SDL_SCANCODE_UNKNOWN)
-      return keys(negative, positive);
-  }
-  const SDL_Scancode key = SDL_GetScancodeFromName(name.c_str());
-  return key == SDL_SCANCODE_UNKNOWN ? std::nullopt : std::optional(keyboard(key));
-}
-
-std::string InputBinding::name() const {
-  switch (kind) {
-  case Kind::Key:
-    return SDL_GetScancodeName(key);
-  case Kind::KeyPair:
-    return std::string(SDL_GetScancodeName(key)) + "/" + SDL_GetScancodeName(positiveKey);
-  case Kind::MouseButton:
-    for (const auto &[label, button] : kMouseNames)
-      if (button == mouseButton)
-        return std::string("mouse:") + label;
-    return "";
-  case Kind::GamepadButton: {
-    for (const auto &[face, button] : kFaceButtons)
-      if (button == gamepadButton)
-        return std::string("gamepad:") + face;
-    const char *label = SDL_GetGamepadStringForButton(gamepadButton);
-    return label ? std::string("gamepad:") + label : "";
-  }
-  case Kind::GamepadAxis: {
-    const char *label = SDL_GetGamepadStringForAxis(gamepadAxis);
-    return label ? std::string(scale < 0.0f ? "gamepad:-" : "gamepad:") + label : "";
-  }
-  }
-  return "";
-}
+// --- Actions and axes -------------------------------------------------------------------------------------------
 
 void InputSystem::bindAction(const std::string &name, std::vector<InputBinding> bindings) {
-  m_actions[name] = std::move(bindings);
+  m_controls.bindAction(name, std::move(bindings));
   m_actionStates[name] = {false, false};
 }
 
 void InputSystem::bindAxis(const std::string &name, std::vector<InputBinding> bindings) {
-  m_axes[name] = std::move(bindings);
+  m_controls.bindAxis(name, std::move(bindings));
 }
 
 float InputSystem::readBinding(const InputBinding &binding) const {
@@ -573,11 +475,11 @@ bool InputSystem::wasActionReleased(std::string_view name) const {
 }
 
 float InputSystem::getAxis(std::string_view name) const {
-  auto it = m_axes.find(name);
-  if (it == m_axes.end())
+  const auto it = m_controls.axes().find(name);
+  if (it == m_controls.axes().end())
     return 0.0f;
   float strongest = 0.0f;
-  for (const InputBinding &binding : it->second) {
+  for (const InputBinding &binding : it->second.now) {
     const float value = readBinding(binding);
     if (std::abs(value) > std::abs(strongest))
       strongest = value;
@@ -609,21 +511,14 @@ bool InputSystem::wasRawGamepadButtonPressed(SDL_GamepadButton button) const {
   return button >= 0 && button < SDL_GAMEPAD_BUTTON_COUNT && m_rawGamepadPressed[button];
 }
 
-bool InputSystem::isGamepadButtonBound(SDL_GamepadButton button) const {
-  const auto reads = [button](const auto &named) {
-    return std::any_of(named.second.begin(), named.second.end(), [button](const InputBinding &binding) {
-      return binding.kind == InputBinding::Kind::GamepadButton && binding.gamepadButton == button;
-    });
-  };
-  return std::any_of(m_actions.begin(), m_actions.end(), reads) || std::any_of(m_axes.begin(), m_axes.end(), reads);
-}
-
 float InputSystem::getGamepadAxis(SDL_GamepadAxis axis) const { return gameBlocked() ? 0.0f : getRawGamepadAxis(axis); }
 
 float InputSystem::getRawGamepadAxis(SDL_GamepadAxis axis) const {
   if (axis < 0 || axis >= SDL_GAMEPAD_AXIS_COUNT)
     return 0.0f;
   float strongest = 0.0f;
+  if (m_takenAxis == axis) // chosen in a Controls screen, and still pushed
+    return 0.0f;
   for (const auto &[id, state] : m_gamepads)
     if (std::abs(state.axes[axis]) > std::abs(strongest))
       strongest = state.axes[axis];
@@ -641,9 +536,9 @@ bool InputSystem::loadBindings(const std::string &path) {
     LOG_W("[Input] Could not open %s", resolved.c_str());
     return false;
   }
-  nlohmann::json bindings;
+  nlohmann::ordered_json bindings; // a Controls screen lists them in the file's order
   try {
-    bindings = nlohmann::json::parse(file);
+    bindings = nlohmann::ordered_json::parse(file);
   } catch (const std::exception &error) {
     LOG_W("[Input] %s is not valid JSON: %s", resolved.c_str(), error.what());
     return false;
@@ -670,7 +565,122 @@ bool InputSystem::loadBindings(const std::string &path) {
   };
   read("actions", false);
   read("axes", true);
+  if (bindings.contains("labels") && bindings["labels"].is_object())
+    for (const auto &[name, label] : bindings["labels"].items()) {
+      if (label.is_string())
+        m_controls.setLabel(name, label.get<std::string>());
+      else if (label.is_array() && label.size() == 2 && label[0].is_string() && label[1].is_string())
+        m_controls.setLabels(name, label[0].get<std::string>(), label[1].get<std::string>());
+      else
+        LOG_W("[Input] %s: the label of %s is a text, or a list of two for the ways of an axis", resolved.c_str(),
+              name.c_str());
+    }
   return true;
+}
+
+// --- Choosing a control -------------------------------------------------------------------------------------------
+
+bool InputSystem::rebind(const std::string &id) {
+  if (!m_controls.has(id))
+    return false;
+  m_rebinding = id;
+  m_takenAxis = SDL_GAMEPAD_AXIS_INVALID;
+  // A stick or a trigger pushed already has to come back first: it was not for this
+  for (int axis = 0; axis < SDL_GAMEPAD_AXIS_COUNT; ++axis)
+    m_axisRested[axis] = getRawGamepadAxis(static_cast<SDL_GamepadAxis>(axis)) == 0.0f;
+  return true;
+}
+
+void InputSystem::cancelRebind() { m_rebinding.clear(); }
+
+// The stick or trigger just chosen is the game's again once no gamepad pushes it
+void InputSystem::releaseTakenAxis() {
+  if (m_takenAxis != SDL_GAMEPAD_AXIS_INVALID &&
+      std::none_of(m_gamepads.begin(), m_gamepads.end(),
+                   [this](const auto &entry) { return std::abs(entry.second.axes[m_takenAxis]) > m_deadZone; }))
+    m_takenAxis = SDL_GAMEPAD_AXIS_INVALID;
+}
+
+SDL_GamepadType InputSystem::getGamepadType() const {
+  const auto real = std::find_if(m_gamepads.begin(), m_gamepads.end(),
+                                 [](const auto &entry) { return entry.second.gamepad != nullptr; });
+  return real == m_gamepads.end() ? SDL_GAMEPAD_TYPE_XBOXONE : SDL_GetGamepadType(real->second.gamepad);
+}
+
+// The press that was waited for, and everything pressed meanwhile, is for nobody else: not the game, nor the menu it
+// was asked from, nor the editor. Releases are, so that nothing sticks down.
+bool InputSystem::takeForRebind(const SDL_Event &event) {
+  // The key just chosen repeats, and types, while it is held
+  if (m_takenKey != SDL_SCANCODE_UNKNOWN) {
+    if (event.type == SDL_EVENT_KEY_UP && event.key.scancode == m_takenKey)
+      m_takenKey = SDL_SCANCODE_UNKNOWN;
+    else if ((event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == m_takenKey && event.key.repeat) ||
+             event.type == SDL_EVENT_TEXT_INPUT)
+      return true;
+    else if (event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == m_takenKey)
+      m_takenKey = SDL_SCANCODE_UNKNOWN; // pressed again: its release was lost
+  }
+  if (m_rebinding.empty())
+    return false;
+
+  // What the control cannot read (a button, for an axis) gives up, like Escape: nobody is left waiting for a key that a
+  // gamepad does not have
+  const auto choose = [this](const InputBinding &input) {
+    m_controls.choose(m_rebinding, input);
+    m_rebinding.clear();
+  };
+  const ImGuiIO &io = ImGui::GetIO();
+  switch (event.type) {
+  case SDL_EVENT_KEY_DOWN: {
+    const SDL_Scancode key = event.key.scancode;
+    // The F keys and the system's shortcuts keep working, and a field of the editor keeps the keyboard
+    if (isDebugKey(key) || io.WantTextInput || key == SDL_SCANCODE_LGUI || key == SDL_SCANCODE_RGUI ||
+        (event.key.mod & SDL_KMOD_GUI) != 0)
+      return false;
+    if (event.key.repeat) // held since before
+      return true;
+    m_takenKey = key;
+    if (key == SDL_SCANCODE_ESCAPE)
+      cancelRebind();
+    else
+      choose(InputBinding::keyboard(key));
+    return true;
+  }
+  case SDL_EVENT_TEXT_INPUT:
+    return !io.WantTextInput;
+  case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    if (io.WantCaptureMouse && !m_mouseOverView)
+      return false; // the editor's panels
+    if (event.button.button >= SDL_BUTTON_LEFT && event.button.button <= SDL_BUTTON_RIGHT)
+      choose(InputBinding::mouse(static_cast<MouseButton>(event.button.button)));
+    return true;
+  case SDL_EVENT_MOUSE_WHEEL:
+    return !io.WantCaptureMouse || m_mouseOverView;
+  case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {
+    const auto button = static_cast<SDL_GamepadButton>(event.gbutton.button);
+    if (button == SDL_GAMEPAD_BUTTON_START)
+      cancelRebind();
+    else if (button != SDL_GAMEPAD_BUTTON_GUIDE)
+      choose(InputBinding::gamepad(button));
+    return true;
+  }
+  case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
+    const auto axis = static_cast<SDL_GamepadAxis>(event.gaxis.axis);
+    if (axis < 0 || axis >= SDL_GAMEPAD_AXIS_COUNT)
+      return false;
+    const float value = static_cast<float>(event.gaxis.value) / 32767.0f;
+    if (std::abs(value) <= m_deadZone)
+      m_axisRested[axis] = true;
+    // A stick that moves the player or the camera goes on doing that: it is not a button too
+    else if (std::abs(value) > 0.6f && m_axisRested[axis] && !m_controls.axisReads(axis)) {
+      choose(InputBinding::gamepad(axis, value < 0.0f ? -1.0f : 1.0f));
+      m_takenAxis = axis;
+    }
+    return false; // where it stands is always known
+  }
+  default:
+    return false;
+  }
 }
 
 void InputSystem::processToggleKeys(SystemManager &systemManager) {

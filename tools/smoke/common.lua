@@ -40,6 +40,29 @@ function smoke.gone(selector, what)
   smoke.check(not ui.isVisible(selector), what .. " is still shown")
 end
 
+-- The Controls screen, from Options: gives "Left" (an axis of the example's bindings) another key, sees it there, and
+-- puts the game's own back
+function smoke.changeAControl()
+  local function key()
+    for _, control in ipairs(input.controls()) do
+      if control.id == "moveX-" then return control.keyboard end
+    end
+  end
+  local before = key()
+  smoke.press("controls.rml", "the Controls button")
+  smoke.press("rebind", "the first line of Controls")
+  smoke.check(input.rebinding() == "moveX-", "the line does not wait for a key")
+  input.simulateKey("J")
+  smoke.frames(1)
+  input.simulateKey("J", false)
+  smoke.frames(2)
+  smoke.check(key() == "J", "the key chosen is not the control's")
+  smoke.press("resetControls", "Reset")
+  smoke.check(key() == before, "Reset did not put the key back")
+  smoke.press("back()", "Back from Controls")
+  smoke.gone("[data-event-click*=rebind]", "the Controls screen")
+end
+
 -- The Options screen (over the main menu or the pause menu): changes an option and puts it back, then Back
 function smoke.visitOptions()
   smoke.press("open('ui/options.rml')", "the Options button")
@@ -48,6 +71,7 @@ function smoke.visitOptions()
   smoke.press("toggle('fxaa')", "the FXAA toggle")
   smoke.press("step('ssaoQuality', 1)", "the SSAO quality step")
   smoke.press("step('ssaoQuality', -1)", "the SSAO quality step")
+  smoke.changeAControl()
   smoke.press("back()", "Back")
   smoke.gone("[data-event-click*=back]", "the Options screen")
 end

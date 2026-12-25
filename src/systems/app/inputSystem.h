@@ -3,12 +3,13 @@
 
 #include "SDL3/SDL_scancode.h"
 #include "foundation/ecs/systemManager.h"
+#include "systems/app/controlMap.h"
+#include "systems/app/inputBinding.h"
 #include "systems/app/stateSystem.h"
 #include <SDL3/SDL.h>
 #include <cstddef>
 #include <glm/glm.hpp>
 #include <map>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -17,33 +18,6 @@
 #include <vector>
 
 enum class Action { MoveForward, MoveBackward, MoveLeft, MoveRight, MoveUp, MoveDown };
-
-// Values match SDL_BUTTON_LEFT/MIDDLE/RIGHT
-enum class MouseButton { Left = 1, Middle = 2, Right = 3 };
-
-// Something an action or an axis reads. Gamepad buttons and axes use SDL's names: SDL_GAMEPAD_BUTTON_SOUTH is the
-// bottom face button (A on Xbox, Cross on PlayStation), SDL_GAMEPAD_AXIS_LEFTX the left stick's x, and so on.
-struct InputBinding {
-  enum class Kind { Key, KeyPair, MouseButton, GamepadButton, GamepadAxis };
-  Kind kind = Kind::Key;
-  SDL_Scancode key = SDL_SCANCODE_UNKNOWN;         // Key; KeyPair: the one toward -1
-  SDL_Scancode positiveKey = SDL_SCANCODE_UNKNOWN; // KeyPair: the one toward +1
-  MouseButton mouseButton = MouseButton::Left;
-  SDL_GamepadButton gamepadButton = SDL_GAMEPAD_BUTTON_INVALID;
-  SDL_GamepadAxis gamepadAxis = SDL_GAMEPAD_AXIS_INVALID;
-  float scale = 1.0f; // GamepadAxis: -1 turns it around (a stick's y is positive downward)
-
-  static InputBinding keyboard(SDL_Scancode key);
-  // An axis from two keys: `negative` gives -1, `positive` +1, e.g. keys(SDL_SCANCODE_A, SDL_SCANCODE_D)
-  static InputBinding keys(SDL_Scancode negative, SDL_Scancode positive);
-  static InputBinding mouse(MouseButton button);
-  static InputBinding gamepad(SDL_GamepadButton button);
-  static InputBinding gamepad(SDL_GamepadAxis axis, float scale = 1.0f);
-  // From its name in a bindings file ("Space", "A/D", "mouse:left", "gamepad:south", "gamepad:-lefty"), and back;
-  // nothing for a name that is none of them
-  static std::optional<InputBinding> parse(const std::string &name);
-  std::string name() const;
-};
 
 // What the player used last
 enum class InputDevice { Keyboard, Mouse, Gamepad };
@@ -79,8 +53,6 @@ public:
   bool isRawGamepadButtonDown(SDL_GamepadButton button) const;
   bool wasRawGamepadButtonPressed(SDL_GamepadButton button) const;
   float getRawGamepadAxis(SDL_GamepadAxis axis) const;
-  // Whether an action or an axis reads this button
-  bool isGamepadButtonBound(SDL_GamepadButton button) const;
   // Escape went down this frame and nothing else wanted it: not the game UI (a focused field), nor the editor's
   // panels (a text field, or a focused window). The pause menu's key.
   bool wasEscapePressed() const { return m_escapePressed; }
@@ -158,12 +130,28 @@ public:
   float getAxis(std::string_view name) const; // the strongest of its bindings
   // Bindings from a JSON file, so players or designers can change them without a build:
   //   { "actions": { "jump": ["Space", "gamepad:south"], "fire": ["mouse:left", "gamepad:righttrigger"] },
-  //     "axes":    { "moveX": ["A/D", "Left/Right", "gamepad:leftx"], "moveY": ["S/W", "gamepad:-lefty"] } }
+  //     "axes":    { "moveX": ["A/D", "Left/Right", "gamepad:leftx"], "moveY": ["S/W", "gamepad:-lefty"] },
+  //     "labels":  { "fire": "Shoot", "moveX": ["Left", "Right"], "moveY": ["Down", "Up"] } }
   // Keys by SDL's names ("Space", "Left Shift"), "neg/pos" pairs for axes, "gamepad:" + a button (south, east, west,
   // north for the face buttons, or SDL's names: start, leftshoulder, dpup...) or an axis (leftx, lefty, rightx,
-  // righty, lefttrigger, righttrigger; "-" in front turns it around), "mouse:left|middle|right". False if the file
-  // cannot be read.
+  // righty, lefttrigger, righttrigger; "-" in front turns it around), "mouse:left|middle|right". "labels" is what a
+  // Controls screen calls them. False if the file cannot be read.
   bool loadBindings(const std::string &path);
+
+  // What the actions and axes read, with the player's own choices over the game's
+  ControlMap &controls() { return m_controls; }
+  const ControlMap &controls() const { return m_controls; }
+  // Waits for the next key, button, stick or trigger and gives it to a control of the list (InputControl::id): what
+  // is pressed meanwhile reaches nothing else. Escape and Start give up, with nothing changed, and so does
+  // a button on an axis, which takes keys only.
+  // False if there is no such control.
+  bool rebind(const std::string &id);
+  void cancelRebind();
+  const std::string &getRebinding() const { return m_rebinding; } // empty: not waiting
+  // The kind of gamepad connected, which says what its buttons are called
+  SDL_GamepadType getGamepadType() const;
+  // Changes when what a Controls screen shows may have
+  unsigned getControlsRevision() const { return m_controls.revision() + m_labelsRevision; }
 
   // Gamepads, connected or not at any time; with several, their buttons and sticks add up
   int getGamepadCount() const { return static_cast<int>(m_gamepads.size()); }
@@ -215,8 +203,8 @@ private:
   float m_flyWheel = 0.0f;     // this frame
   glm::vec2 m_flyCursor{0.0f}; // where the button went down, in window units: the cursor comes back there
   void stopEditorFlight();
-  // What the game may not read: a menu has the input, or the editor's camera does
-  bool gameBlocked() const { return m_gameInputBlocked || m_editorFlying; }
+  // What the game may not read: a menu has the input, the editor's camera does, or a control is being chosen
+  bool gameBlocked() const { return m_gameInputBlocked || m_editorFlying || !m_rebinding.empty(); }
   bool m_escapePressed = false; // this frame
   bool m_keys[SDL_SCANCODE_COUNT]{false};
   // F1 to F12 as they really are, whatever has the keyboard (see processToggleKeys)
@@ -270,8 +258,16 @@ private:
   float m_deadZone = 0.2f;
   void openGamepad(SDL_JoystickID id);
 
-  std::map<std::string, std::vector<InputBinding>, std::less<>> m_actions;
-  std::map<std::string, std::vector<InputBinding>, std::less<>> m_axes;
+  ControlMap m_controls;
+  unsigned m_labelsRevision = 0; // another gamepad or keyboard, with other names for the same buttons
+  // Choosing a control (rebind): which one, and what was chosen until it is let go
+  std::string m_rebinding;
+  bool m_axisRested[SDL_GAMEPAD_AXIS_COUNT]{false};
+  SDL_Scancode m_takenKey = SDL_SCANCODE_UNKNOWN;
+  SDL_GamepadAxis m_takenAxis = SDL_GAMEPAD_AXIS_INVALID;
+  bool takeForRebind(const SDL_Event &event);
+  void releaseTakenAxis();
+
   // Each action's state this frame and the last, for pressed / released
   std::map<std::string, std::pair<bool, bool>, std::less<>> m_actionStates;
   bool m_polling = false;

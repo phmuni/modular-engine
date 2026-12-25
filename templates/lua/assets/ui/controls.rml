@@ -1,0 +1,26 @@
+<rml>
+<head>
+	<title>Controls</title>
+	<link type="text/rcss" href="pauseMenu.rcss"/>
+</head>
+<!-- The Controls screen, a menu of its own that Options opens with open('ui/controls.rml'). Its lines are the actions
+     and the axes of the game (assets/input.json, whose "labels" are the names shown), so a new action is here by itself:
+       controls          the list, for data-for: control.id, control.label, control.keyboard and control.gamepad
+       rebinding         the id of the control that waits for its key, empty when none does
+     and the events rebind(id), which waits for the next key or button (Escape and Start give up), and resetControls().
+     What the player chooses is saved. This file is yours: change the texts, and pauseMenu.rcss for the style. -->
+<body data-model="controls">
+	<div class="card wide">
+		<div class="title">Controls</div>
+		<div class="controls">
+			<button class="control" data-for="control : controls" data-class-waiting="control.id == rebinding" data-event-click="rebind(control.id)">
+				<span class="action">{{ control.label }}</span>
+				<span class="key">{{ control.id == rebinding ? 'Press a key or a button' : control.keyboard == '' ? '-' : control.keyboard }}</span>
+				<span class="pad">{{ control.id == rebinding ? '' : control.gamepad == '' ? '-' : control.gamepad }}</span>
+			</button>
+		</div>
+		<button data-event-click="resetControls()">Reset</button>
+		<button class="back" data-event-click="back()">Back</button>
+	</div>
+</body>
+</rml>

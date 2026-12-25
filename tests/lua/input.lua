@@ -62,4 +62,32 @@ test.run(function()
   wait()
   test.eq(input.axis("moveX"), 0)
   test.eq(input.down("jump"), false)
+
+  -- The player's own controls: what there is to choose, a key given to one, and the game's again
+  test.eq(input.label("jump"), "A", "named for the gamepad, used last")
+  local found
+  for _, control in ipairs(input.controls()) do
+    if control.id == "jump" then found = control end
+  end
+  test.eq(found.label, "Jump")
+  test.eq(found.keyboard, "Space")
+  test.eq(found.gamepad, "A")
+  test.eq(input.rebinding(), nil)
+  test.eq(input.rebind("no such control"), false)
+  test.eq(input.rebind("jump"), true)
+  test.eq(input.rebinding(), "jump")
+  input.cancelRebind()
+  test.eq(input.rebinding(), nil)
+  input.rebind("jump")
+  input.simulateKey("J")
+  input.simulateKey("J", false)
+  wait()
+  test.eq(input.rebinding(), nil)
+  test.eq(input.label("jump"), "J")
+  input.simulateKey("J")
+  wait()
+  test.eq(input.down("jump"), true)
+  input.simulateKey("J", false)
+  input.resetBindings()
+  test.eq(input.label("jump"), "Space")
 end)

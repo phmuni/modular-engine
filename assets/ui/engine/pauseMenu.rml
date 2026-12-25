@@ -9,6 +9,7 @@
        enabled.<name>    whether it matters now (FSR only while TAA is off, its sharpness only while FSR is on)
        screen            "main" or any name you give to a div with data-if="screen == 'name'"
      and the events set('name', value), step('name', 1), toggle('name'), show('screen'), back(), resume(), quit() and
+     rebind(control.id) and resetControls(), for the lines of `controls` (the game's actions and the keys they read), and
      action('name'), which calls onMenuAction("pause", name) in the game script. The options are listed in
      docs/ui.md of the engine (settings.names() in Lua). This file is yours: change the screens, the texts and
      pauseMenu.rcss as you like. -->
@@ -112,6 +113,20 @@
 			</div>
 		</div>
 
+		<button data-if="controls.size > 0" data-event-click="show('controls')">Controls</button>
+		<button class="back" data-event-click="back()">Back</button>
+	</div>
+
+	<div class="card wide" data-if="screen == 'controls'">
+		<div class="title">Controls</div>
+		<div class="controls">
+			<button class="control" data-for="control : controls" data-class-waiting="control.id == rebinding" data-event-click="rebind(control.id)">
+				<span class="action">{{ control.label }}</span>
+				<span class="key">{{ control.id == rebinding ? 'Press a key or a button' : control.keyboard == '' ? '-' : control.keyboard }}</span>
+				<span class="pad">{{ control.id == rebinding ? '' : control.gamepad == '' ? '-' : control.gamepad }}</span>
+			</button>
+		</div>
+		<button data-event-click="resetControls()">Reset</button>
 		<button class="back" data-event-click="back()">Back</button>
 	</div>
 </body>

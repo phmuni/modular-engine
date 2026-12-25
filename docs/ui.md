@@ -5,6 +5,7 @@ Documents, the HUD, menus, and the player's options. Part of the [documentation]
 - [Game UI](#game-ui)
 - [Menus](#menus)
 - [Menu documents and screens](#menu-documents-and-screens)
+- [A Controls screen](#a-controls-screen)
 - [Menus with a gamepad or the keyboard](#menus-with-a-gamepad-or-the-keyboard)
 - [Player settings](#player-settings)
 
@@ -134,6 +135,8 @@ document, which has one entry per player setting (see below):
 | `settings.<name>` | The value of a setting: a number, a boolean, or a choice's value. A number also works as `data-value="settings.masterVolume"` on `<input type="range">` (with `min`, `max` and `step` of the setting) |
 | `labels.<name>` | Its text for the screen: `MSAA 4x`, `1920 x 1080`, `75%`, `On` |
 | `enabled.<name>` | Whether it matters now (`data-class-disabled="!enabled.fsrSharpness"`): FSR needs TAA off, its sharpness also FSR on and a Render scale below 100 %, the Window size is fixed in fullscreen, the AO quality needs AO on |
+| `controls` | What the player can choose keys and buttons for, a list: see [A Controls screen](#a-controls-screen) |
+| `rebinding` | The `id` of the control that waits for its key; empty when none does |
 | `screen` | The screen shown: `main` when the menu opens. Use `data-if="screen == 'options'"` on a `div` for each screen |
 
 | Event | What it does |
@@ -145,6 +148,7 @@ document, which has one entry per player setting (see below):
 | `back()` | Back to the screen before; from the first screen it closes the menu |
 | `resume()`, `close()`, `quit()` | Close the menu (the two are the same); close the game |
 | `open('ui/options.rml')` | Opens another menu document on top of this one (see Menu documents below); `back()` or `Escape` there returns |
+| `rebind(control.id)`, `resetControls()` | Waits for the control's new key or button; puts them all back to the game's |
 | `action('name')` | Calls the game's callback (below), for anything the menu does that is yours |
 
 ```xml
@@ -200,7 +204,7 @@ settings.set("masterVolume", 0.5)
 
 The pause menu is one use of a more general mechanism: **any** RmlUi document of your project can be a menu, with the
 same data model, events and options. A main menu, a game over screen and an Options screen are menus too, and new
-projects ship all three (`assets/ui/mainMenu.rml`, `gameOver.rml`, `options.rml`, styled by `pauseMenu.rcss` and
+projects ship them all (`assets/ui/mainMenu.rml`, `gameOver.rml`, `options.rml`, `controls.rml`, styled by `pauseMenu.rcss` and
 `screens.rcss`).
 
 ```lua
@@ -290,6 +294,28 @@ already switch in the frame they are asked for and never show it.
 The example game of a new project uses all of this: `game.lua` shows the main menu on start, Play starts a round that
 lasts until a meteor hits the player, and the game over screen (`New record!` or `Game over`, with the time) offers Try
 again and Main menu.
+
+## A Controls screen
+
+New projects have one, `assets/ui/controls.rml`, which Options opens. It lists the game's actions and axes by itself,
+from the bindings file (`"labels"` there gives them their texts), and a press on a line waits for the new key or button:
+
+```xml
+<body data-model="controls">
+  <button data-for="control : controls" data-event-click="rebind(control.id)">
+    {{ control.label }}
+    {{ control.id == rebinding ? 'Press a key or a button' : control.keyboard }}
+    {{ control.gamepad }}
+  </button>
+  <button data-event-click="resetControls()">Reset</button>
+  <button data-event-click="back()">Back</button>
+</body>
+```
+
+Each `control` has `id`, `label`, `keyboard` (the key or mouse button) and `gamepad` (named as on the one connected: "A",
+"Cross"); a text is empty when there is none. `data-if="controls.size > 0"` hides the way there in a game that binds no
+actions. What can be chosen, and what happens to a key that is taken, is in
+[Input](input.md#the-players-own-keys-and-buttons).
 
 ## Menus with a gamepad or the keyboard
 

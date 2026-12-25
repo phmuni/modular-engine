@@ -4,7 +4,13 @@
 
 #include "engine/engine.h"
 #include "engine/menu.h"
+#include "systems/scene/saveData.h"
+#include <nlohmann/json.hpp>
 #include <utility>
+
+namespace {
+constexpr const char *kSaveKey = "engine.controls"; // next to the player's settings
+}
 
 InputSystem &GameInput::system() const { return m_engine.getSystemManager().getSystem<InputSystem>(); }
 
@@ -45,6 +51,33 @@ bool GameInput::wasActionPressed(std::string_view name) const { return system().
 bool GameInput::wasActionReleased(std::string_view name) const { return system().wasActionReleased(name); }
 float GameInput::axis(std::string_view name) const { return system().getAxis(name); }
 bool GameInput::loadBindings(const std::string &path) { return system().loadBindings(path); }
+
+std::vector<InputControl> GameInput::controls() const { return system().controls().list(system().getGamepadType()); }
+bool GameInput::rebind(const std::string &control) { return system().rebind(control); }
+const std::string &GameInput::rebinding() const { return system().getRebinding(); }
+void GameInput::cancelRebind() { system().cancelRebind(); }
+void GameInput::resetBindings() { system().controls().reset(); }
+
+std::string GameInput::label(std::string_view name) const {
+  return system().controls().label(name, device() == InputDevice::Gamepad, system().getGamepadType());
+}
+
+void GameInput::applySaved() {
+  ControlMap &controls = system().controls();
+  controls.setPlayer(m_engine.save().values().getJson(kSaveKey));
+  m_kept = controls.playerRevision();
+}
+
+void GameInput::keepChoices() {
+  const ControlMap &controls = system().controls();
+  if (controls.playerRevision() == m_kept)
+    return;
+  m_kept = controls.playerRevision();
+  if (const nlohmann::json choices = controls.player(); choices.is_null())
+    m_engine.save().values().remove(kSaveKey);
+  else
+    m_engine.save().values().setJson(kSaveKey, choices);
+}
 
 InputDevice GameInput::device() const { return system().getDevice(); }
 int GameInput::gamepadCount() const { return system().getGamepadCount(); }

@@ -2047,7 +2047,42 @@ function input.simulateGamepad(name, value) end
 ---@return "keyboard"|"mouse"|"gamepad"
 function input.device() end
 
----Loads actions and axes from a JSON file; false if it cannot be read.
+---A line of a Controls screen: something the player can choose a key or a button for.
+---@class InputControl
+---@field id string For input.rebind: an action's name; an axis has two, its name with "-" and with "+"
+---@field label string From the bindings file's "labels", else made from the name
+---@field keyboard string The key or mouse button it reads now ("" for none)
+---@field gamepad string The gamepad's button, named as on the one connected ("" for none)
+
+---What the player can choose keys and buttons for: the two ways of each axis with keys, then the actions. A menu's
+---Controls screen needs none of this (docs/ui.md): it is for a screen of your own.
+---@return InputControl[]
+function input.controls() end
+
+---Waits for the next key or button and gives it to a control, in place of the one it had on that device; the control
+---that had it gets this one's. What is pressed meanwhile reaches neither the game nor a menu. Escape and Start give up,
+---and so does a button on an axis, which takes keys only. The choice is saved.
+---@param control string The control's id
+---@return boolean found False if there is no such control
+function input.rebind(control) end
+
+---The id of the control waiting for its key, or nil.
+---@return string|nil
+function input.rebinding() end
+
+---Stops waiting, with nothing changed.
+function input.cancelRebind() end
+
+---Puts every control back to the game's own keys and buttons.
+function input.resetBindings() end
+
+---What to press for an action or an axis, on what the player used last ("E", "A / D", "Left stick"); "" for a name that
+---has nothing there. For prompts: `ui.text("hint", input.label("use") .. " to open")`.
+---@param name string
+---@return string
+function input.label(name) end
+
+---Loads actions, axes and their labels from a JSON file; false if it cannot be read.
 ---@param path string Relative to assets/
 ---@return boolean
 function input.bindings(path) end

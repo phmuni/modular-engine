@@ -115,6 +115,7 @@
 			</div>
 		</div>
 
+		<button data-if="controls.size > 0" data-event-click="open('ui/controls.rml')">Controls</button>
 		<button class="back" data-event-click="back()">Back</button>
 	</div>
 </body>

@@ -247,9 +247,60 @@ What the player used last, for the prompts of a HUD ("Press E" or "Press A"): a 
 
 Returns `"keyboard"|"mouse"|"gamepad"`.
 
+### InputControl
+
+A line of a Controls screen: something the player can choose a key or a button for.
+
+| Field | Type | |
+| --- | --- | --- |
+| `id` | `string` | For input.rebind: an action's name; an axis has two, its name with "-" and with "+" |
+| `label` | `string` | From the bindings file's "labels", else made from the name |
+| `keyboard` | `string` | The key or mouse button it reads now ("" for none) |
+| `gamepad` | `string` | The gamepad's button, named as on the one connected ("" for none) |
+
+### `input.controls()`
+
+What the player can choose keys and buttons for: the two ways of each axis with keys, then the actions. A menu's Controls screen needs none of this (docs/ui.md): it is for a screen of your own.
+
+Returns `InputControl[]`.
+
+### `input.rebind(control)`
+
+Waits for the next key or button and gives it to a control, in place of the one it had on that device; the control that had it gets this one's. What is pressed meanwhile reaches neither the game nor a menu. Escape and Start give up, and so does a button on an axis, which takes keys only. The choice is saved.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `control` | `string` | The control's id |
+
+Returns `boolean` found False if there is no such control.
+
+### `input.rebinding()`
+
+The id of the control waiting for its key, or nil.
+
+Returns `string|nil`.
+
+### `input.cancelRebind()`
+
+Stops waiting, with nothing changed.
+
+### `input.resetBindings()`
+
+Puts every control back to the game's own keys and buttons.
+
+### `input.label(name)`
+
+What to press for an action or an axis, on what the player used last ("E", "A / D", "Left stick"); "" for a name that has nothing there. For prompts: `ui.text("hint", input.label("use") .. " to open")`.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `name` | `string` |  |
+
+Returns `string`.
+
 ### `input.bindings(path)`
 
-Loads actions and axes from a JSON file; false if it cannot be read.
+Loads actions, axes and their labels from a JSON file; false if it cannot be read.
 
 | Argument | Type | |
 | --- | --- | --- |

@@ -77,6 +77,7 @@ void Engine::run(App &app) {
       m_systemManager.getSystem<WindowSystem>().setFullscreen(true);
     m_systemManager.getSystem<PlayerSettings>().captureDefaults();
     m_systemManager.getSystem<PlayerSettings>().applySaved();
+    m_input.applySaved();
     m_app->setup(*this);
     startWindow();
     bool running = true;
@@ -278,6 +279,7 @@ void Engine::updateInput(bool &isRunning, bool pollInput) {
       inputSystem.update(&isRunning, m_systemManager);
     else
       inputSystem.clearFrameState();
+    m_input.keepChoices();
     // Closing the window with unsaved changes in the editor asks first
     if (!isRunning && m_editing.m_quitGuard && !m_deterministic && m_editing.m_quitGuard())
       isRunning = true;
@@ -846,8 +848,10 @@ void Engine::setGameName(std::string_view name) {
   m_systemManager.getSystem<SaveData>().setGameName(name);
   // A game that names itself in setup has the player's choices from its own save applied now (the engine applied those
   // of the default name before setup); before run() they are applied there
-  if (m_app)
+  if (m_app) {
     m_systemManager.getSystem<PlayerSettings>().applySaved();
+    m_input.applySaved();
+  }
 }
 
 SystemManager &Engine::getSystemManager() { return m_systemManager; }

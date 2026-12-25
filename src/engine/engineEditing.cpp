@@ -255,6 +255,7 @@ void EngineEditing::applyPlayModeRequest() {
     m_engine.m_streaming.applySceneWorld(); // the world of the scene restored, as it was when the scene became active
     m_engine.m_systemManager.getSystem<ScriptSystem>().reset();
     m_engine.m_systemManager.getSystem<MenuSystem>().closeAll();
+    m_engine.m_input.cancelRebind();
     m_engine.m_systemManager.getSystem<LoadingScreen>().stop();
     m_engine.m_time.clear();
     m_engine.m_tween.clear();

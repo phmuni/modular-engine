@@ -121,5 +121,21 @@ void LuaBindings::bindInput() {
     }
     return "keyboard";
   });
+  // The player's own keys and buttons (see GameInput::controls)
+  input.set_function("controls", [this]() {
+    sol::table list = lua.create_table();
+    for (const InputControl &control : engine.input().controls())
+      list.add(lua.create_table_with("id", control.id, "label", control.label, "keyboard", control.keyboard, "gamepad",
+                                     control.gamepad));
+    return list;
+  });
+  input.set_function("rebind", [this](const std::string &control) { return engine.input().rebind(control); });
+  input.set_function("rebinding", [this]() -> sol::optional<std::string> {
+    const std::string &control = engine.input().rebinding();
+    return control.empty() ? sol::nullopt : sol::optional<std::string>(control);
+  });
+  input.set_function("cancelRebind", [this]() { engine.input().cancelRebind(); });
+  input.set_function("resetBindings", [this]() { engine.input().resetBindings(); });
+  input.set_function("label", [this](const std::string &name) { return engine.input().label(name); });
   input.set_function("bindings", [this](const std::string &path) { return engine.input().loadBindings(path); });
 }

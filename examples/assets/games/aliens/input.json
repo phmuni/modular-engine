@@ -16,5 +16,9 @@
       "Down/Up",
       "gamepad:-lefty"
     ]
+  },
+  "labels": {
+    "moveX": ["Left", "Right"],
+    "moveY": ["Back", "Forward"]
   }
 }

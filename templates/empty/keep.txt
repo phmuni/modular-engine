@@ -9,3 +9,4 @@ project.json
 assets/ui/pauseMenu.rml
 assets/ui/pauseMenu.rcss
 assets/ui/options.rml
+assets/ui/controls.rml

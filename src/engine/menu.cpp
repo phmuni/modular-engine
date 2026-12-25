@@ -83,6 +83,45 @@ public:
   }
 };
 
+// The lines of a Controls screen: `controls`, for a data-for, whose items have the members of an InputControl
+class ControlDefinition final : public Rml::VariableDefinition {
+public:
+  explicit ControlDefinition(Rml::VariableDefinition *text)
+      : Rml::VariableDefinition(Rml::DataVariableType::Struct), m_text(text) {}
+
+  Rml::DataVariable Child(void *ptr, const Rml::DataAddressEntry &address) override {
+    auto &control = *static_cast<InputControl *>(ptr);
+    for (const auto &[name, member] :
+         {std::pair{"id", &control.id}, std::pair{"label", &control.label}, std::pair{"keyboard", &control.keyboard},
+          std::pair{"gamepad", &control.gamepad}})
+      if (address.name == name)
+        return {m_text, member};
+    return {};
+  }
+
+private:
+  Rml::VariableDefinition *m_text;
+};
+
+class ControlsDefinition final : public Rml::VariableDefinition {
+public:
+  explicit ControlsDefinition(Rml::VariableDefinition *text)
+      : Rml::VariableDefinition(Rml::DataVariableType::Array), m_item(text) {}
+
+  int Size(void *ptr) override { return static_cast<int>(static_cast<std::vector<InputControl> *>(ptr)->size()); }
+
+  Rml::DataVariable Child(void *ptr, const Rml::DataAddressEntry &address) override {
+    auto &controls = *static_cast<std::vector<InputControl> *>(ptr);
+    if (address.index >= 0 && address.index < static_cast<int>(controls.size()))
+      return {&m_item, &controls[static_cast<size_t>(address.index)]};
+    return address.name == "size" ? Rml::MakeLiteralIntVariable(static_cast<int>(controls.size()))
+                                  : Rml::DataVariable();
+  }
+
+private:
+  ControlDefinition m_item;
+};
+
 Value toValue(const Rml::Variant &variant) {
   switch (variant.GetType()) {
   case Rml::Variant::BOOL:
@@ -152,7 +191,7 @@ struct Menu::Impl {
 
   // What a button of the document asked for: handled in update(), outside RmlUi's event dispatch
   struct Request {
-    enum class Kind { Set, Step, Toggle, Show, Back, Close, Quit, Action, Open, Escape };
+    enum class Kind { Set, Step, Toggle, Show, Back, Close, Quit, Action, Open, Escape, Rebind, ResetControls };
     Kind kind;
     std::string name;
     Value value = false;
@@ -178,6 +217,9 @@ struct Menu::Impl {
   NamedValues<Rml::Variant> settingValues;
   NamedValues<Rml::String> labels;
   NamedValues<bool> enabledValues;
+  std::vector<InputControl> controls;
+  Rml::String rebinding; // the id of the one waiting for a key; empty for none
+  unsigned controlsRevision = 0;
   Rml::String screen = MAIN_SCREEN;
   // The screens to go back to, each with what had the focus when it was left
   struct Left {
@@ -232,6 +274,7 @@ struct Menu::Impl {
     plain("close", Kind::Close);
     plain("quit", Kind::Quit);
     plain("back", Kind::Back);
+    plain("resetControls", Kind::ResetControls);
     constructor.BindEventCallback("set",
                                   [this, text](Rml::DataModelHandle, Rml::Event &, const Rml::VariantList &arguments) {
                                     if (arguments.size() >= 2)
@@ -253,6 +296,7 @@ struct Menu::Impl {
     named("show", Kind::Show);
     named("action", Kind::Action);
     named("open", Kind::Open);
+    named("rebind", Kind::Rebind);
   }
 
   bool load() {
@@ -282,6 +326,10 @@ struct Menu::Impl {
         std::make_unique<NamedValuesDefinition<Rml::String>>(types->GetDefinition<Rml::String>()));
     types->RegisterDefinition(Rml::Family<NamedValues<bool>>::Id(),
                               std::make_unique<NamedValuesDefinition<bool>>(types->GetDefinition<bool>()));
+    types->RegisterDefinition(Rml::Family<std::vector<InputControl>>::Id(),
+                              std::make_unique<ControlsDefinition>(types->GetDefinition<Rml::String>()));
+    constructor.Bind("controls", &controls);
+    constructor.Bind("rebinding", &rebinding);
     constructor.Bind("settings", &settingValues);
     constructor.Bind("labels", &labels);
     constructor.Bind("enabled", &enabledValues);
@@ -352,6 +400,16 @@ struct Menu::Impl {
         enabledChanged = true;
       }
     }
+    const InputSystem &input = system.m_impl->input();
+    if (const unsigned revision = input.getControlsRevision(); revision != controlsRevision) {
+      controlsRevision = revision;
+      controls = engine.input().controls();
+      dirtyModel("controls");
+    }
+    if (rebinding != input.getRebinding()) {
+      rebinding = input.getRebinding();
+      dirtyModel("rebinding");
+    }
     if (valuesChanged)
       dirtyModel("settings");
     if (labelsChanged)
@@ -419,6 +477,7 @@ struct Menu::Impl {
       menus.back()->m_impl->setClosed();
     open = false;
     menus.pop_back();
+    engine.input().cancelRebind();
     document->Hide();
     if (options.freeCursor)
       engine.setToggle(Toggle::CursorLock, wasCursorLocked);
@@ -509,6 +568,13 @@ struct Menu::Impl {
       break;
     case Kind::Open:
       system.openDocument(request.name);
+      break;
+    case Kind::Rebind:
+      if (!engine.input().rebind(request.name))
+        LOG_W("[Menu] %s: there is no control \"%s\" to choose a key for", name.c_str(), request.name.c_str());
+      break;
+    case Kind::ResetControls:
+      engine.input().resetBindings();
       break;
     case Kind::Action:
       engine.scripts().menuAction(name, request.name);
@@ -672,8 +738,12 @@ void MenuSystem::Impl::navigate() {
   const bool start = pad.wasRawGamepadButtonPressed(SDL_GAMEPAD_BUTTON_START);
   if (stack.empty() || !stack.back()->options().blockInput) { // the gamepad is the game's
     navigation.rest();
-    if (stack.empty() && start && !pad.isGamepadButtonBound(SDL_GAMEPAD_BUTTON_START))
+    if (stack.empty() && start && !pad.controls().reads(SDL_GAMEPAD_BUTTON_START))
       openPause();
+    return;
+  }
+  if (!pad.getRebinding().empty()) { // what is pressed is for the control that waits, and no stick moves the focus
+    navigation.rest();
     return;
   }
   // The button that opened the pause menu closes it, wherever the player is in it

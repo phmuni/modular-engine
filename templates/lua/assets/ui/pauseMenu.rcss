@@ -154,6 +154,38 @@ button.toggle.disabled { opacity: 0.4; pointer-events: none; focus: none; }
 	color: #a7aab0;
 }
 
+/* --- Controls: a line for each action, with its key and its gamepad's button ----------------------------------- */
+
+.controls {
+	max-height: 380dp;
+	margin-bottom: 16dp;
+	padding: 4dp;
+	overflow: hidden auto;
+}
+button.control {
+	display: flex;
+	align-items: center;
+	width: auto;
+	margin: 0 8dp 6dp 0;
+	padding: 9dp 16dp;
+	font-family: Inter;
+	font-size: 15dp;
+	background-color: #3a3c41;
+	color: #f2f2f4;
+}
+button.control:hover { transform: scale(1); background-color: #4a4d53; }
+button.control:focus-visible { transform: scale(1); }
+button.control.waiting { background-color: #2f5d86; }
+.control .action { flex: 1 1 0; text-align: left; }
+.control .key, .control .pad { flex: 1 1 0; text-align: right; font-weight: normal; color: #c9ccd2; }
+.control.waiting .key { flex: 2 1 0; color: #ffffff; }
+.control.waiting .pad { flex: 0 0 0; }
+
+scrollbarvertical { width: 6dp; }
+scrollbarvertical slidertrack { background-color: #ffffff14; border-radius: 3dp; }
+scrollbarvertical sliderbar { width: 6dp; min-height: 24dp; background-color: #ffffff55; border-radius: 3dp; }
+scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; height: 0; }
+
 /* --- The focus of the gamepad and the keyboard --------------------------------------------------------------- */
 
 button:focus-visible { transform: scale(1.03); box-shadow: #6db6ff 0 0 0 3dp; }

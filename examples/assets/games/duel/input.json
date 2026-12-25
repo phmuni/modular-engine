@@ -11,5 +11,11 @@
   "axes": {
     "moveX": ["A/D", "gamepad:leftx"],
     "moveY": ["S/W", "gamepad:-lefty"]
+  },
+  "labels": {
+    "moveX": ["Left", "Right"],
+    "moveY": ["Back", "Forward"],
+    "heavy": "Heavy attack",
+    "lock": "Lock on"
   }
 }

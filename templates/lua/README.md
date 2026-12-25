@@ -21,14 +21,15 @@ A game on [Keep](https://github.com/phmuni/keep), written in Lua: nothing to com
 - The game starts on a main menu (Play, Options, Quit), a round lasts until a meteor hits the player, and a game over
   screen (Try again, Main menu) shows the time. `game.lua` has the whole flow.
   The screens are documents in `assets/ui` with a `.rcss` for their style: `mainMenu.rml`, `gameOver.rml`,
-  `options.rml` and `loading.rml`, yours to edit (the title is in `mainMenu.rml`). `ui.menu("ui/mainMenu.rml", { escape = "none" })`
+  `options.rml`, `controls.rml` and `loading.rml`, yours to edit (the title is in `mainMenu.rml`). `ui.menu("ui/mainMenu.rml", { escape = "none" })`
   shows one, and a button with `data-event-click="action('play')"` calls `function onMenuAction(menu, name)` in
   `game.lua`. Opening a menu pauses the game under it; `open('ui/options.rml')` in a document shows another one over it
-  (the Options screen is shared by the main menu and the pause menu). `ui.loadingScreen()` turns on `loading.rml`,
+  (the Options screen is shared by the main menu and the pause menu, and opens Controls, where the player chooses the
+  keys and buttons of the actions in `assets/input.json`). `ui.loadingScreen()` turns on `loading.rml`,
   which shows when an `engine.loadScene` takes more than a moment. The options of menus and of the loading screen are
   in the engine's `docs/ui.md`, under Menu documents and screens.
 - `Escape` opens the pause menu while playing (`ui.pauseMenu(true)` in `game.lua`): Resume, Options (volumes, window,
-  graphics) and Quit. It is the file `assets/ui/pauseMenu.rml` (with `pauseMenu.rcss`): edit it to change the screens
+  graphics, controls) and Quit. It is the file `assets/ui/pauseMenu.rml` (with `pauseMenu.rcss`): edit it to change the screens
   and the style. A button with `data-event-click="action('restart')"` calls `onMenuAction("pause", "restart")` in `game.lua`, and `ui.pauseMenu{ pause = false }` keeps the game
   running under the menu. The player's options are in `settings` (`settings.set("masterVolume", 0.5)`). The best time is kept
   between runs with `save.set` / `save.get` (see `game.lua`).

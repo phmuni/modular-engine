@@ -67,16 +67,36 @@ public:
   float axis(std::string_view name) const; // the strongest of its bindings
   // Bindings from a JSON file, so players or designers can change them without a build:
   //   { "actions": { "jump": ["Space", "gamepad:south"], "fire": ["mouse:left", "gamepad:righttrigger"] },
-  //     "axes":    { "moveX": ["A/D", "Left/Right", "gamepad:leftx"], "moveY": ["S/W", "gamepad:-lefty"] } }
+  //     "axes":    { "moveX": ["A/D", "Left/Right", "gamepad:leftx"], "moveY": ["S/W", "gamepad:-lefty"] },
+  //     "labels":  { "fire": "Shoot", "moveX": ["Left", "Right"], "moveY": ["Down", "Up"] } }
   // Keys by SDL's names ("Space", "Left Shift"), "neg/pos" pairs for axes, "gamepad:" + a button (south, east, west,
   // north for the face buttons, or SDL's names: start, leftshoulder, dpup...) or an axis (leftx, lefty, rightx,
-  // righty, lefttrigger, righttrigger; "-" in front turns it around), "mouse:left|middle|right". False if the file
-  // cannot be read.
+  // righty, lefttrigger, righttrigger; "-" in front turns it around), "mouse:left|middle|right". "labels" is what a
+  // Controls screen calls them. False if the file cannot be read.
   bool loadBindings(const std::string &path);
 
   // What the player used last: a key, the mouse (a click or a movement) or a gamepad (a button, or a stick or a
   // trigger past half way), for the prompts of a HUD ("Press E" or "Press A"). The keyboard until something is used.
   InputDevice device() const;
+
+  // The player's own keys and buttons, over the game's and kept in the save data: a Controls screen in a menu needs no
+  // code (docs/ui.md), and this is what is under it.
+  // controls() is what can be chosen, in the order it was bound: the two ways of each axis with keys, then the actions,
+  // each with its label and what it reads now, to show.
+  std::vector<InputControl> controls() const;
+  // Waits for the next key, mouse button, or gamepad button, stick or trigger, and gives it to a control (its id in
+  // the list), in place of the one of that device. The control that had it gets this one's. What is pressed meanwhile
+  // reaches neither the game nor a menu. Escape and Start give up, and so does a button on an axis, which
+  // takes keys only. False for no such control.
+  bool rebind(const std::string &control);
+  // The control waiting for its key; empty for none
+  const std::string &rebinding() const;
+  void cancelRebind();
+  // Every control back to the game's own
+  void resetBindings();
+  // What to press for an action or an axis, on what the player used last: "E", "Left mouse button", "A / D", or "A",
+  // "Cross", "Left stick" on a gamepad. Empty for a name that is not bound there. For the prompts of a HUD.
+  std::string label(std::string_view name) const;
 
   // Gamepads, connected or not at any time; with several, their buttons and sticks add up
   int gamepadCount() const;
@@ -123,8 +143,12 @@ public:
   bool simulateGamepad(const std::string &name, float value);
 
 private:
+  friend class Engine; // reads the player's choices when the game starts, and keeps those just made
+  void applySaved();
+  void keepChoices();
   InputSystem &system() const;
 
   Engine &m_engine;
+  unsigned m_kept = 0; // the choices the save data has (ControlMap::playerRevision)
   bool m_cursorVisible = true;
 };

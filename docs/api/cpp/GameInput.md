@@ -1,4 +1,4 @@
-<!-- Written by tools/generate_api_docs.py from src/engine/gameInput.h, src/systems/app/inputSystem.h: edit the comments there, not this file. -->
+<!-- Written by tools/generate_api_docs.py from src/engine/gameInput.h, src/systems/app/inputBinding.h, src/systems/app/controlMap.h: edit the comments there, not this file. -->
 
 # GameInput
 
@@ -105,10 +105,11 @@ Bindings from a JSON file, so players or designers can change them without a bui
 
 ```
 { "actions": { "jump": ["Space", "gamepad:south"], "fire": ["mouse:left", "gamepad:righttrigger"] },
-  "axes":    { "moveX": ["A/D", "Left/Right", "gamepad:leftx"], "moveY": ["S/W", "gamepad:-lefty"] } }
+  "axes":    { "moveX": ["A/D", "Left/Right", "gamepad:leftx"], "moveY": ["S/W", "gamepad:-lefty"] },
+  "labels":  { "fire": "Shoot", "moveX": ["Left", "Right"], "moveY": ["Down", "Up"] } }
 ```
 
-Keys by SDL's names ("Space", "Left Shift"), "neg/pos" pairs for axes, "gamepad:" + a button (south, east, west, north for the face buttons, or SDL's names: start, leftshoulder, dpup...) or an axis (leftx, lefty, rightx, righty, lefttrigger, righttrigger; "-" in front turns it around), "mouse:left|middle|right". False if the file cannot be read.
+Keys by SDL's names ("Space", "Left Shift"), "neg/pos" pairs for axes, "gamepad:" + a button (south, east, west, north for the face buttons, or SDL's names: start, leftshoulder, dpup...) or an axis (leftx, lefty, rightx, righty, lefttrigger, righttrigger; "-" in front turns it around), "mouse:left|middle|right". "labels" is what a Controls screen calls them. False if the file cannot be read.
 
 ```cpp
 bool loadBindings(const std::string &path);
@@ -120,6 +121,47 @@ What the player used last: a key, the mouse (a click or a movement) or a gamepad
 
 ```cpp
 InputDevice device() const;
+```
+
+### `controls`
+
+The player's own keys and buttons, over the game's and kept in the save data: a Controls screen in a menu needs no code (docs/ui.md), and this is what is under it. controls() is what can be chosen, in the order it was bound: the two ways of each axis with keys, then the actions, each with its label and what it reads now, to show.
+
+```cpp
+std::vector<InputControl> controls() const;
+```
+
+### `rebind`
+
+Waits for the next key, mouse button, or gamepad button, stick or trigger, and gives it to a control (its id in the list), in place of the one of that device. The control that had it gets this one's. What is pressed meanwhile reaches neither the game nor a menu. Escape and Start give up, and so does a button on an axis, which takes keys only. False for no such control.
+
+```cpp
+bool rebind(const std::string &control);
+```
+
+### `rebinding`, `cancelRebind`
+
+The control waiting for its key; empty for none
+
+```cpp
+const std::string &rebinding() const;
+void cancelRebind();
+```
+
+### `resetBindings`
+
+Every control back to the game's own
+
+```cpp
+void resetBindings();
+```
+
+### `label`
+
+What to press for an action or an axis, on what the player used last: "E", "Left mouse button", "A / D", or "A", "Cross", "Left stick" on a gamepad. Empty for a name that is not bound there. For the prompts of a HUD.
+
+```cpp
+std::string label(std::string_view name) const;
 ```
 
 ### `gamepadCount`, `isGamepadButtonDown`, `wasGamepadButtonPressed`, `gamepadAxis`, `setGamepadDeadZone`
@@ -198,7 +240,7 @@ bool simulateGamepad(const std::string &name, float value);
 
 ## InputBinding
 
-Something an action or an axis reads. Gamepad buttons and axes use SDL's names: SDL_GAMEPAD_BUTTON_SOUTH is the bottom face button (A on Xbox, Cross on PlayStation), SDL_GAMEPAD_AXIS_LEFTX the left stick's x, and so on.
+Gamepad buttons and axes use SDL's names: SDL_GAMEPAD_BUTTON_SOUTH is the bottom face button (A on Xbox, Cross on PlayStation), SDL_GAMEPAD_AXIS_LEFTX the left stick's x, and so on.
 
 ```cpp
 enum class Kind { Key, KeyPair, MouseButton, GamepadButton, GamepadAxis };
@@ -216,7 +258,23 @@ static InputBinding mouse(MouseButton button);
 static InputBinding gamepad(SDL_GamepadButton button);
 static InputBinding gamepad(SDL_GamepadAxis axis, float scale = 1.0f);
 // From its name in a bindings file ("Space", "A/D", "mouse:left", "gamepad:south", "gamepad:-lefty"), and back;
-// nothing for a name that is none of them
+// nothing for a name that is none of them. A pair can have one key only: "none/D".
 static std::optional<InputBinding> parse(const std::string &name);
 std::string name() const;
+// For the player: "Space", "A / D", "Left mouse button", "Left stick up", and a gamepad's buttons as that kind of
+// gamepad calls them ("A", "Cross"). Keys are named by what the player's keyboard has on them.
+std::string label(SDL_GamepadType gamepad = SDL_GAMEPAD_TYPE_XBOXONE) const;
+// A stick whole ("Left stick"), or a trigger
+static std::string stickLabel(SDL_GamepadAxis axis);
+```
+
+## InputControl
+
+A line of a Controls screen: something the player can choose a key or a button for
+
+```cpp
+std::string id; // an action's name; an axis has two, its name with "-" and with "+" ("moveX-": to the left)
+std::string label; // "Jump": from the bindings file's "labels", else made from the name
+std::string keyboard; // the key or mouse button it reads, as the player's keyboard names it; empty for none
+std::string gamepad; // the gamepad's button, named as on the one connected ("A", "Cross"); empty for none
 ```

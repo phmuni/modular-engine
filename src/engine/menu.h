@@ -12,9 +12,13 @@
 //                        a numeric one also works as data-value="settings.masterVolume" on a range input
 //   labels.<name>        its display text ("MSAA 4x", "75%", "On")
 //   enabled.<name>       whether it matters now (FSR's sharpness while FSR is off is false)
+//   controls             the game's actions and axes with the keys and buttons they read, for a Controls screen:
+//                        data-for="control : controls" has control.id, .label, .keyboard and .gamepad
+//   rebinding            the id of the control waiting for its key ("" for none)
 //   screen               the screen shown ("main" when the menu opens); data-if="screen == 'options'"
 //   events               set('name', value)  step('name', 1)  toggle('name')  show('screen')  back()  close()
 //                        open('ui/options.rml')  action('name')  quit()      (resume() is close(), for the pause menu)
+//                        rebind(control.id)  resetControls()
 // show('screen') changes the screen inside the document; back() goes to the screen before, and from the first one
 // closes the menu. open('path') opens another menu document on top: the new one takes the input, and closing it
 // (back() or Escape) shows this one again.
