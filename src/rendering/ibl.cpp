@@ -62,6 +62,8 @@ Halves readFaces(gpu::Texture cube, int level) {
   for (int face = 0; face < 6; ++face) {
     const std::vector<uint8_t> bytes = gpu::finishReading(readings[face]);
     out.faces[face].resize(static_cast<size_t>(out.size) * out.size);
+    if (bytes.empty()) // the GPU stopped answering
+      continue;
     std::memcpy(out.faces[face].data(), bytes.data(),
                 std::min(bytes.size(), out.faces[face].size() * sizeof(glm::u16vec4)));
   }

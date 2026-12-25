@@ -153,8 +153,7 @@ void Engine::queueScene(PendingScene request) {
     request.read = std::make_shared<SceneRead>();
     request.read->future = std::async(
         std::launch::async, [serializer = &getSceneSerializer(), path = request.path, needs = &request.read->needs] {
-          auto scene = Guarded::read(
-              "the scene " + path, [&] { return serializer->read(path); }, std::optional<SceneSerializer::json>());
+          auto scene = Guarded::read("the scene " + path, [&] { return serializer->read(path); });
           if (scene) {
             try {
               *needs = SceneSerializer::needsOf(*scene);

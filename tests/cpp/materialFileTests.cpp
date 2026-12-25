@@ -395,7 +395,7 @@ TEST_CASE(colors_nothing_uses_any_more_are_let_go) {
   kept.setColor(glm::vec3(1.0f, 0.0f, 0.0f));
   GameEntity box = engine.create("Box", Desc("box"));
   const size_t before = resourcesOf(engine).getTextureCount();
-  constexpr int kPerFrame = 8;
+  static constexpr int kPerFrame = 8;
   for (int frame = 0; frame < 100; ++frame)
     steps.step(1, [box, frame]() mutable {
       for (int i = frame * kPerFrame; i < (frame + 1) * kPerFrame; ++i)

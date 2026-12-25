@@ -434,7 +434,7 @@ TEST_CASE(lighting_bake_shows_in_the_editor) {
   steps.step(3, [&engine, file, shown]() {
     CHECK(!shown());
     makeRoom(engine);
-    makeVolume(engine, file, 0.25f); // far more points than a few frames can bake
+    makeVolume(engine, file, 0.1f); // far more points than a few frames can bake, even slow ones
     CHECK(engine.editing().startLightingBake());
   });
   steps.step(3, [&engine, shown]() {
@@ -467,7 +467,7 @@ static void bakeAll(Engine &engine, testing::Steps &steps, bool stopped) {
   steps.step(0, [&engine, file, stopped]() {
     engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
     makeRoom(engine);
-    makeVolume(engine, file, stopped ? 0.25f : 8.0f);
+    makeVolume(engine, file, stopped ? 0.1f : 8.0f);
     const Entity probe = engine.create("Probe", Desc().at(0, 3, 0)).id();
     engine.getComponentManager().addInPlace<Cubemap>(probe).resolution = 64;
   });

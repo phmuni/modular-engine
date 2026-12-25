@@ -34,7 +34,7 @@ Mesh::Mesh(std::string filename) {
 }
 
 MeshData Mesh::parse(std::string filename) {
-  return Guarded::read("the model " + filename, [&] { return parseFile(filename); }, MeshData());
+  return Guarded::read("the model " + filename, [&] { return parseFile(filename); });
 }
 
 MeshData Mesh::parseFile(std::string filename) {
