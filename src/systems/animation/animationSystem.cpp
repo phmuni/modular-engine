@@ -1427,6 +1427,25 @@ void AnimationSystem::startMachine(Entity entity) {
     runMachine(entity, *machine, 0.0f);
 }
 
+bool AnimationSystem::hasState(Entity entity, const std::string &state) {
+  const AnimationStateMachine *machine = m_componentManager.tryGet<AnimationStateMachine>(entity);
+  const std::shared_ptr<const AnimationGraph> held = machine ? graph(machine->path) : nullptr;
+  return held && held->base.findState(state) >= 0;
+}
+
+bool AnimationSystem::playState(Entity entity, const std::string &state, float fadeSeconds) {
+  if (!hasState(entity, state))
+    return false;
+  startMachine(entity);
+  AnimationStateMachine &machine = m_componentManager.get<AnimationStateMachine>(entity);
+  const std::shared_ptr<const AnimationGraph> held = graph(machine.path);
+  const std::string from = machine.state;
+  enterState(entity, machine, *held, held->base.findState(state), fadeSeconds);
+  if (from != state)
+    m_changes.push_back({entity, AnimationGraph::kBaseLayer, from, state});
+  return true;
+}
+
 void AnimationSystem::restartMachine(Entity entity) {
   AnimationStateMachine *machine = m_componentManager.tryGet<AnimationStateMachine>(entity);
   if (!machine)

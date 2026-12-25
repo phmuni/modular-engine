@@ -11,6 +11,7 @@
 #include "foundation/logger.h"
 #include "rendering/resources/mesh.h"
 #include "scripting/scriptSystem.h"
+#include "systems/animation/pairSystem.h"
 #include "systems/app/cameraSystem.h"
 #include "systems/physics/physicsSystem.h"
 #include "systems/render/renderSystem.h"
@@ -60,6 +61,7 @@ bool Engine::teleport(Entity entity, const glm::vec3 &position, const TeleportOp
     LOG_W("[Teleport] Entity %d does not exist (or has no Transform): nothing to move", entity);
     return false;
   }
+  m_systemManager.getSystem<PairSystem>().stop(entity); // it goes alone
   // The Transform is where it goes; physics hands a moved Transform over to its body or character on its next step
   transform->position = position;
   if (options.rotation)

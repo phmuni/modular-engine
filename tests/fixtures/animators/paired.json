@@ -1,0 +1,17 @@
+{
+  "default": "idle",
+  "params": {},
+  "states": [
+    { "name": "idle", "clip": "Idle" },
+    { "name": "strike", "clip": "Walk", "speed": 0.5, "loop": false, "rootMotion": true },
+    { "name": "struck", "clip": "Walk", "speed": 0.4, "loop": false },
+    { "name": "stand", "clip": "Idle", "speed": 0.5, "loop": false },
+    { "name": "turning", "clip": "Spin", "speed": 0.5, "loop": false, "rootMotion": { "rotation": true } }
+  ],
+  "transitions": [
+    { "from": "strike", "to": "idle", "fade": 0, "exitTime": 1 },
+    { "from": "struck", "to": "idle", "fade": 0, "exitTime": 1 },
+    { "from": "stand", "to": "idle", "fade": 0, "exitTime": 1 },
+    { "from": "turning", "to": "idle", "fade": 0, "exitTime": 1 }
+  ]
+}

@@ -687,6 +687,8 @@ struct PhysicsSystem::Impl {
   bool interpolation = false;
   std::unordered_set<Entity> disabledCharacters; // controllers that are off (see setCharacterEnabled)
   std::unordered_map<Entity, std::optional<glm::vec3>> carriedCharacters; // (see setCharacterCarried)
+  std::unordered_map<Entity, CharacterFollow> following;                  // (see setCharacterFollow)
+  std::unordered_map<Entity, Entity> companions;                          // both ways round (see setCompanions)
 
   struct RagdollRecord {
     Entity owner = -1;
@@ -1537,56 +1539,89 @@ struct PhysicsSystem::Impl {
     });
   }
 
-  // Lets the characters' moves see every body but a ragdoll's pieces
-  class NotRagdoll final : public JPH::BodyFilter {
+  // Lets the characters' moves see every body but a ragdoll's pieces and those of a companion
+  class InTheWay final : public JPH::BodyFilter {
   public:
-    bool ShouldCollideLocked(const JPH::Body &body) const override { return (body.GetUserData() & kRagdollMark) == 0; }
-  } notRagdoll;
+    std::optional<Entity> companion;
+    bool ShouldCollideLocked(const JPH::Body &body) const override {
+      return (body.GetUserData() & kRagdollMark) == 0 &&
+             (!companion || static_cast<Entity>(body.GetUserData()) != *companion);
+    }
+  };
 
   void updateCharacters(float stepTime) {
-    const JPH::Vec3 gravity = system->GetGravity();
-    for (auto &[entity, record] : characters) {
-      CharacterController &controller = componentManager.get<CharacterController>(entity);
-      JPH::CharacterVirtual &character = *record.character;
-      if (record.layerName != controller.layer || record.layerVersion != layers.version()) {
-        record.layerName = controller.layer;
-        record.layerVersion = layers.version();
-        record.layerIndex = layers.resolve(controller.layer);
-        system->GetBodyInterface().SetObjectLayer(character.GetInnerBodyID(),
-                                                  Layers::objectLayer(record.layerIndex, true));
-      }
-      if (carriedCharacters.count(entity) > 0) {
-        character.SetLinearVelocity(JPH::Vec3::sZero()); // it falls from rest once it is let go
-        controller.jump = 0.0f;
-        continue;
-      }
-      const JPH::ObjectLayer objectLayer = Layers::objectLayer(record.layerIndex, true);
-      character.UpdateGroundVelocity();
-      const bool onGround = character.GetGroundState() == JPH::CharacterVirtual::EGroundState::OnGround;
-
-      // On the ground it moves with the ground (a moving platform) and jumps from it; in the air it keeps its
-      // vertical speed. Gravity pulls either way, and it goes where the game asks horizontally.
-      JPH::Vec3 velocity =
-          onGround ? character.GetGroundVelocity() : JPH::Vec3(0.0f, character.GetLinearVelocity().GetY(), 0.0f);
-      if (onGround && usable(entity, "jump", glm::vec3(controller.jump)) && controller.jump > 0.0f)
-        velocity += JPH::Vec3(0.0f, controller.jump, 0.0f);
-      controller.jump = 0.0f;
-      const float gravityScale =
-          usable(entity, "gravity scale", glm::vec3(controller.gravityScale)) ? controller.gravityScale : 1.0f;
-      velocity += gravity * gravityScale * stepTime;
-      const glm::vec3 move(controller.move.x, 0.0f, controller.move.z);
-      if (usable(entity, "move", move))
-        velocity += toJolt(move);
-      character.SetLinearVelocity(velocity);
-
-      JPH::CharacterVirtual::ExtendedUpdateSettings update;
-      update.mWalkStairsStepUp = JPH::Vec3(0.0f, controller.stepHeight, 0.0f);
-      // A ragdoll is not ground or a wall to it: it walks through the bodies lying there (as in the souls games), and
-      // its inner body, which moves with it, shoves the pieces it meets out of the way
-      character.ExtendedUpdate(stepTime, gravity * gravityScale, update,
-                               system->GetDefaultBroadPhaseLayerFilter(objectLayer),
-                               system->GetDefaultLayerFilter(objectLayer), notRagdoll, {}, *tempAllocator);
+    for (auto &[entity, record] : characters)
+      if (following.empty() || following.count(entity) == 0)
+        updateCharacter(entity, record, stepTime);
+    for (auto &[entity, follow] : following) { // after the ones they follow, to be beside them in the same step
+      if (const auto it = characters.find(entity); it != characters.end())
+        updateCharacter(entity, it->second, stepTime, &follow);
+      follow.within = std::max(follow.within - stepTime, 0.0f);
     }
+  }
+
+  // Where the one it follows wants it, as a velocity over the ground for this step; nothing when that one is gone
+  std::optional<JPH::Vec3> followVelocity(const CharacterFollow &follow, const JPH::CharacterVirtual &character,
+                                          float stepTime) const {
+    glm::vec3 leader;
+    if (const auto it = characters.find(follow.leader); it != characters.end())
+      leader = toGlm(JPH::Vec3(it->second.character->GetPosition()));
+    else if (const Transform *transform = componentManager.tryGet<Transform>(follow.leader))
+      leader = transform->position;
+    else
+      return std::nullopt;
+    const glm::vec3 way = leader + follow.away - toGlm(JPH::Vec3(character.GetPosition()));
+    return toJolt(glm::vec3(way.x, 0.0f, way.z) / std::max(follow.within, stepTime));
+  }
+
+  void updateCharacter(Entity entity, CharacterRecord &record, float stepTime,
+                       const CharacterFollow *follow = nullptr) {
+    const JPH::Vec3 gravity = system->GetGravity();
+    CharacterController &controller = componentManager.get<CharacterController>(entity);
+    JPH::CharacterVirtual &character = *record.character;
+    if (record.layerName != controller.layer || record.layerVersion != layers.version()) {
+      record.layerName = controller.layer;
+      record.layerVersion = layers.version();
+      record.layerIndex = layers.resolve(controller.layer);
+      system->GetBodyInterface().SetObjectLayer(character.GetInnerBodyID(),
+                                                Layers::objectLayer(record.layerIndex, true));
+    }
+    if (carriedCharacters.count(entity) > 0) {
+      character.SetLinearVelocity(JPH::Vec3::sZero()); // it falls from rest once it is let go
+      controller.jump = 0.0f;
+      return;
+    }
+    const JPH::ObjectLayer objectLayer = Layers::objectLayer(record.layerIndex, true);
+    character.UpdateGroundVelocity();
+    const bool onGround = character.GetGroundState() == JPH::CharacterVirtual::EGroundState::OnGround;
+
+    // On the ground it moves with the ground (a moving platform) and jumps from it; in the air it keeps its
+    // vertical speed. Gravity pulls either way, and it goes where the game asks horizontally.
+    JPH::Vec3 velocity =
+        onGround ? character.GetGroundVelocity() : JPH::Vec3(0.0f, character.GetLinearVelocity().GetY(), 0.0f);
+    if (onGround && usable(entity, "jump", glm::vec3(controller.jump)) && controller.jump > 0.0f)
+      velocity += JPH::Vec3(0.0f, controller.jump, 0.0f);
+    controller.jump = 0.0f;
+    const float gravityScale =
+        usable(entity, "gravity scale", glm::vec3(controller.gravityScale)) ? controller.gravityScale : 1.0f;
+    velocity += gravity * gravityScale * stepTime;
+    const glm::vec3 move(controller.move.x, 0.0f, controller.move.z);
+    if (usable(entity, "move", move))
+      velocity += toJolt(move);
+    if (const std::optional<JPH::Vec3> to = follow ? followVelocity(*follow, character, stepTime) : std::nullopt)
+      velocity = JPH::Vec3(to->GetX(), velocity.GetY(), to->GetZ());
+    character.SetLinearVelocity(velocity);
+
+    JPH::CharacterVirtual::ExtendedUpdateSettings update;
+    update.mWalkStairsStepUp = JPH::Vec3(0.0f, controller.stepHeight, 0.0f);
+    // A ragdoll is not ground or a wall to it: it walks through the bodies lying there (as in the souls games), and
+    // its inner body, which moves with it, shoves the pieces it meets out of the way
+    InTheWay inTheWay;
+    if (const auto it = companions.find(entity); it != companions.end())
+      inTheWay.companion = it->second;
+    character.ExtendedUpdate(stepTime, gravity * gravityScale, update,
+                             system->GetDefaultBroadPhaseLayerFilter(objectLayer),
+                             system->GetDefaultLayerFilter(objectLayer), inTheWay, {}, *tempAllocator);
   }
 
   void writeBack() {
@@ -1723,6 +1758,8 @@ void PhysicsSystem::reset() {
   m_impl->contactEnds.clear();
   m_impl->jointBreaks.clear();
   m_impl->contactCollector.clear();
+  m_impl->following.clear();
+  m_impl->companions.clear();
 }
 
 glm::vec3 PhysicsSystem::getGravity() const { return toGlm(m_impl->system->GetGravity()); }
@@ -2231,6 +2268,23 @@ void PhysicsSystem::setCharacterCarried(Entity entity, bool carried, const std::
     m_impl->carriedCharacters[entity] = walking;
   else
     m_impl->carriedCharacters.erase(entity);
+}
+
+void PhysicsSystem::setCharacterFollow(Entity entity, const std::optional<CharacterFollow> &follow) {
+  if (follow)
+    m_impl->following[entity] = *follow;
+  else
+    m_impl->following.erase(entity);
+}
+
+void PhysicsSystem::setCompanions(Entity a, Entity b, bool companions) {
+  if (companions) {
+    m_impl->companions[a] = b;
+    m_impl->companions[b] = a;
+  } else {
+    m_impl->companions.erase(a);
+    m_impl->companions.erase(b);
+  }
 }
 
 bool PhysicsSystem::isCharacterEnabled(Entity entity) const { return m_impl->disabledCharacters.count(entity) == 0; }

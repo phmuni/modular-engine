@@ -657,6 +657,28 @@ void LuaBindings::bindEntity() {
         return e.ragdoll(on, ragdoll);
       },
       "isRagdoll", &GameEntity::isRagdoll,
+      "pair",
+      [](GameEntity &e, const GameEntity &target, Optional<sol::table> options) {
+        PairOptions pair;
+        if (options) {
+          pair.state = fieldOr(*options, "state", pair.state);
+          pair.clip = fieldOr(*options, "clip", pair.clip);
+          pair.targetState = fieldOr(*options, "targetState", pair.targetState);
+          pair.targetClip = fieldOr(*options, "targetClip", pair.targetClip);
+          pair.offset = fieldOr(*options, "offset", pair.offset);
+          pair.turn = fieldOr(*options, "turn", pair.turn);
+          pair.bringTarget = fieldOr(*options, "bringTarget", pair.bringTarget);
+          pair.blend = fieldOr(*options, "blend", pair.blend);
+          pair.fade = fieldOr(*options, "fade", pair.fade);
+          pair.hold = fieldOr(*options, "hold", pair.hold);
+        }
+        return e.pair(target, pair);
+      },
+      "stopPair", &GameEntity::stopPair,
+      "pairedWith", [](const GameEntity &e) {
+        const GameEntity other = e.pairedWith();
+        return other.valid() ? std::optional<GameEntity>(other) : std::nullopt;
+      },
       // teleport(position, { rotation = vec3, wait = false }): moved, and with a streaming world the game holds until
       // the areas there are loaded (onTeleported(self) in its script when it is over)
       "teleport",

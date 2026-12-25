@@ -8,7 +8,8 @@ The knight (examples/assets/models/knight) is Knight.glb from KayKit: Adventurer
 
   python3 tools/trimGlb.py Knight.glb examples/assets/models/knight/knight.glb \\
     --clips Idle,Walking_A,Walking_Backwards,Running_A,Running_Strafe_Left,Running_Strafe_Right,Jump_Start,Jump_Idle,\\
-Jump_Land,Dodge_Forward,1H_Melee_Attack_Chop,1H_Melee_Attack_Slice_Diagonal,Block,Blocking,Block_Hit,Hit_A,Death_A \\
+Jump_Land,Dodge_Forward,1H_Melee_Attack_Chop,1H_Melee_Attack_Slice_Diagonal,1H_Melee_Attack_Stab,Block,Blocking,\\
+Block_Hit,Hit_A,Hit_B,PickUp,Death_A,Lie_StandUp \\
     --drop 1H_Sword_Offhand,Badge_Shield,Rectangle_Shield,Spike_Shield,2H_Sword
 """
 

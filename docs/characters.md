@@ -277,7 +277,7 @@ enemy:setHurtboxEnabled("lowerarm.l", false)           -- behind the shield: the
 [`examples/assets/games/duel`](../examples/assets/games/duel) is a small game of its own: the knight against a guard, with
 stamina, poise and moves that commit. `./bin/engine scene ../examples/assets/games/duel/scenes/arena.json` is the practice
 arena (`arena_group.json` has three guards, one of each kind, `arena_boss.json` the boss), `scenes/map.json` the level with its
-three streamed areas, whose guards differ only by their script's properties, and the boss in the cathedral's chapel. WASD walks, Shift runs, the left mouse button attacks (F, or Shift with it, the heavy one), the right one
+three streamed areas, whose guards differ only by their script's properties, and the boss in the cathedral's chapel. WASD walks, Shift runs, the left mouse button attacks (behind a guard, or before one whose shield gave way, it is a stab that does far more; F, or Shift with it, the heavy one), the right one
 blocks, Space dodges, Tab or the middle button locks on, E lights a bonfire, rests at it and walks through a boss's fog; a gamepad works too ([`input.json`](../examples/assets/games/duel/input.json)).
 
 The rules are Lua modules in [`scripts/combat/`](../examples/assets/games/duel/scripts/combat), each of which knows as little as it can:
@@ -291,6 +291,7 @@ The rules are Lua modules in [`scripts/combat/`](../examples/assets/games/duel/s
 | `wave.lua` | A blow through the ground, to everyone around |
 | `moves.lua` | The moves as data: cost, damage, reach, lunge |
 | `performer.lua` | Plays a move on the animation state machine and knows when it is over |
+| `critical.lua` | The blows that two share ([paired animations](animation.md#paired-animations)): a stab in the back, a riposte at a broken guard, and the boss's blade through whoever it catches |
 | `duelist.lua` | The body they all share; `player.lua`, `guard.lua` and `boss.lua` only decide what to do |
 | `feedback.lua` | Hit stop, camera and gamepad shake, sparks, dust, sounds |
 

@@ -81,6 +81,8 @@ public:
   // The entity, a NavAgent, starts or ends its way over a NavLink: onNavLink(self, link, "start" or "end") on its
   // script
   void navLink(Entity entity, Entity link, bool started);
+  // A pair the entity was in is over: onPairEnded(self, other, broken) on its script
+  void pairEnded(Entity entity, Entity other, bool broken);
 
   // Whether the entity's script ran its onStart
   bool hasStarted(Entity entity) const;

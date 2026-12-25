@@ -8,6 +8,8 @@
 --   cancels  another move may follow in its `cancel` window
 --   reach    how far from its target a guard starts it
 --   stop     seconds the world holds still when it lands: the weight of the blow
+--   into     the state the machine goes on to by itself, which is still the move
+--   seize    the blow that two share (combat/critical.lua) it begins with whoever it reaches in its `seize` window
 
 return {
   -- The player's
@@ -18,10 +20,14 @@ return {
   heavy = { id = 3, state = "heavy", cost = 34, lunge = 3.6, cancels = true, stop = 0.11,
             blow = { damage = 40, poise = 34, stamina = 45 } },
   dodge = { id = 4, state = "dodge", cost = 22 },
+  stab = { state = "stab", cost = 18 }, -- in the back, or at a broken guard: begun by combat/critical.lua, so it has no id
 
   -- What happens to whoever is hit
   stagger = { id = 5, state = "stagger" },
   guardBroken = { id = 6, state = "guardBroken" },
+  stabbed = { state = "stabbed", into = "reel" },
+  impaled = { state = "impaled" },
+  floored = { id = 15, state = "floored", into = "rise", lunge = -7 },
 
   -- The guard's: the same clips with other timings, so each has to be read
   chop = { id = 7, state = "chop", cost = 20, lunge = 2.4, cancels = true, reach = 1.7, stop = 0.06,
@@ -42,5 +48,6 @@ return {
   bossSlam = { id = 13, state = "bossSlam", lunge = 2, reach = 5, stop = 0.12,
                blow = { damage = 30, poise = 60, stamina = 60 },
                wave = { radius = 4.2, blow = { damage = 16, poise = 40, stamina = 40 } } },
+  bossImpale = { id = 16, state = "bossImpale", lunge = 5, reach = 4.5, seize = "impale" },
   bossRoar = { id = 14, state = "bossRoar" },
 }

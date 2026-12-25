@@ -875,6 +875,42 @@ Whether the ragdoll's bodies are there (not while the pose is blending back).
 
 Returns `boolean`.
 
+### PairOptions
+
+| Field | Type | |
+| --- | --- | --- |
+| `state` | `string` (optional) | the state of its animation state machine that it plays, from the start |
+| `clip` | `string` (optional) | or else a clip of its model. Neither: it goes on with what it plays |
+| `targetState` | `string` (optional) | the same for the target |
+| `targetClip` | `string` (optional) |  |
+| `offset` | `vec3` (optional) | where the target is on the ground, as seen by this entity: -z is ahead (vec3(0, 0, -1)) |
+| `turn` | `number` (optional) | degrees the target is turned from the way this entity faces: 180 face to face, 0 its back to it (180) |
+| `bringTarget` | `boolean` (optional) | the target goes to its place, instead of this entity (false) |
+| `blend` | `number` (optional) | seconds it takes to get there (0.15) |
+| `fade` | `number` (optional) | seconds the animations take to come in (0.1) |
+| `hold` | `boolean` (optional) | false: once in place each goes where its own root motion takes it (true) |
+
+### `Entity:pair(target, options)`
+
+Two characters in one animation: a backstab, a riposte, a grab. Both begin their side of it, this one goes to its place beside `target`, and they stay so until either's state or clip is over: nothing else moves or turns them meanwhile, and they do not push each other. Their scripts get onPairEnded(self, other, broken). False when they cannot now: one is gone, limp, on a NavLink or in another pair; or, with a warning, when a state or a clip is not there. How near they must be, and who may do it to whom, is the game's to check first.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `target` | `Entity` |  |
+| `options` | `PairOptions` (optional) |  |
+
+Returns `boolean`.
+
+### `Entity:stopPair()`
+
+Lets both go before their animations are over; what they play goes on.
+
+### `Entity:pairedWith()`
+
+The other one of the pair it is in, or nil.
+
+Returns `Entity?`.
+
 ### TeleportOptions
 
 | Field | Type | |

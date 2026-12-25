@@ -274,6 +274,10 @@ local function act(self, direction)
     return
   end
   if action == "light" then
+    if self.body:strikeCritical() then -- behind someone, or before a broken guard
+      self.buffer:clear()
+      return
+    end
     action = self.body.performer:doing("light1") and "light2" or "light1"
   end
   if self.body:perform(action) then

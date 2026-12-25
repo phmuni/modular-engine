@@ -82,6 +82,11 @@ public:
   }
   // The length in seconds of a clip of the entity's model (0 when it has none): the Animator window's progress bar
   float clipDuration(Entity entity, const std::string &clip) const;
+  // Whether the entity's state machine has a state of that name (a top-level one)
+  bool hasState(Entity entity, const std::string &state);
+  // Puts the machine in that state, from its start, whatever its transitions say; they go on from there. False when it
+  // has no such state.
+  bool playState(Entity entity, const std::string &state, float fadeSeconds);
   // Puts the entity's state machine in its default state if it has not started (the Animator is added if needed)
   void startMachine(Entity entity);
   // Makes the machine start over from the default state with every parameter at the file's initial value

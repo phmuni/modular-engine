@@ -45,6 +45,13 @@ function Performer:start(name, force)
   return true
 end
 
+-- The machine was put in the move's state by something else (entity:pair does)
+function Performer:adopt(name)
+  self:stop()
+  self.name, self.move = name, assert(self.moves[name], "no such move: " .. name)
+  self.time = 0
+end
+
 function Performer:stop()
   self.name, self.move, self.entered = nil, nil, false
   self.model:setParam("action", 0)
@@ -56,7 +63,8 @@ function Performer:update(dt)
     return false
   end
   self.time = self.time + dt
-  if self.model.animationState == self.move.state then
+  local state = self.model.animationState
+  if state == self.move.state or (self.entered and state == self.move.into) then
     self.entered = true
     self.model:setParam("action", 0)
   elseif self.entered or self.time > START_TIMEOUT then

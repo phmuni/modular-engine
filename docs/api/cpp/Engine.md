@@ -254,6 +254,14 @@ Calls `listener` when an agent starts (true) or ends (false) its way over a NavL
 void onNavLink(std::function<void(const GameEntity &agent, const GameEntity &link, bool started)> listener);
 ```
 
+### `onPairEnded`
+
+Calls `listener` for each of the two of a GameEntity::pair when it ends: the entity, the other one (which may be gone), and whether it was broken off (stopPair, or one of them was destroyed, went limp or was taken elsewhere) before the animation of either was over. Lua scripts get onPairEnded(self, other, broken).
+
+```cpp
+void onPairEnded(std::function<void(const GameEntity &entity, const GameEntity &other, bool broken)> listener);
+```
+
 ### `registerAction`, `registerCondition`
 
 Actions and conditions of behavior trees written in C++ (see docs/ai.md), by the name the nodes call them; the entity's script is asked first. An action is called every frame until it returns something other than Running: `call.time` is 0 the first time, and `call.stopped` true in a last call when something interrupted it.

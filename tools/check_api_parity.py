@@ -164,6 +164,7 @@ ENGINE_C_PLUS_PLUS_ONLY = {
     "onAnimationStateChanged": "C++ listener; Lua scripts define onStateChanged(self, old, new, layer)",
     "onAnimationEvent": "C++ listener; Lua scripts define onAnimationEvent(self, name, phase, layer)",
     "onNavLink": "C++ listener; Lua scripts define onNavLink(self, link, phase)",
+    "onPairEnded": "C++ listener; Lua scripts define onPairEnded(self, other, broken)",
     "onTeleported": "C++ listener; Lua scripts define onTeleported(entity) (the entity's own script: onTeleported(self))",
     "onLockChanged": "C++ listener; Lua scripts define onLockChanged(target) (the followed entity's: onLockChanged(self, target))",
     "findCollisions": "C++ iteration of Collision pairs; entity:isTouching asks about one pair",

@@ -339,3 +339,41 @@ The knight's dodge ([`examples/assets/games/knight/animators/knight.json`](../ex
 `"rootMotion": { "scale": 6.3 }`: the clip moves its root 0.25 units in 0.4 s and the model is scaled 0.8, so the scale
 makes it cover about 1.2 m, what the script's push used to (the script only turns the knight toward the dodge). Death keeps
 its movement in the hips, below the root, so the mesh falls where the knight is. Costs nothing for the states without it.
+
+## Paired animations
+
+A backstab, a riposte, a grab: one animation made for two. `pair` puts both in place and starts both sides together:
+
+```lua
+if player:pair(guard, {
+  state = "stab", targetState = "stabbed",   -- states of their animation state machines (or clip, targetClip)
+  offset = vec3(0, 0, -1.6),                 -- where the guard is, as the player sees it: 1.6 ahead
+  turn = 0,                                  -- the guard's back to the player; 180 (the default) is face to face
+}) then ... end
+
+function onPairEnded(self, other, broken)    -- on the scripts of both, when it is over
+end
+```
+
+- **Who moves.** The one who pairs goes to its place beside the target; with `bringTarget` the target goes instead (a boss
+  that pulls the player in). It takes `blend` seconds (0.15), and the animations fade in over `fade` (0.1).
+- **While it lasts** nothing else moves or turns the two: not their scripts' `move`, not their agents. They do not push
+  each other, but walls, steps and gravity count as ever. The root motion of the one who stays carries both along; with
+  `hold = false`, once in place each goes where its own root motion takes it.
+- **It ends** when the state or the clip of either is over, and what the other one plays goes on: give the victim a
+  state that leads to a fall or to getting up. A side with neither a state nor a clip goes on with what it plays and does not
+  end the pair, so a boss may take hold of someone in the middle of its thrust.
+- **It is broken off** (`broken` is true) by `stopPair()`, and when one of them is destroyed, goes limp, is teleported or
+  gets stuck more than 1.5 units from its place.
+- **`pair` is false** when they cannot now (one is limp, on a NavLink or in another pair), and, with a warning in the log,
+  when a state or a clip is not there. It does not ask how far apart they are, nor who may do it to whom: that is the game's
+  to check first. `pairedWith()` is the other one, or `nil`.
+- **The blow** is the game's too: windows of the states ([Animation events](#animation-events)) say when the blade goes in.
+  While `pairedWith()` is there, other blows should miss both.
+- The height of the `offset` is not used: both stay on the ground. A character that is the child of another entity cannot be
+  paired. A pair is not kept in save games.
+
+The duel has the three of them, as data, in
+[`combat/critical.lua`](../examples/assets/games/duel/scripts/combat/critical.lua).
+
+C++: `GameEntity::pair(target, PairOptions)`, `stopPair`, `pairedWith`, `Engine::onPairEnded`.

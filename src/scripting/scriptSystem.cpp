@@ -720,6 +720,16 @@ void ScriptSystem::navLink(Entity entity, Entity link, bool started) {
     over = impl.engine.entity(link);
   impl.call(it->second, "onNavLink", impl.engine.entity(entity), over, started ? "start" : "end");
 }
+void ScriptSystem::pairEnded(Entity entity, Entity other, bool broken) {
+  Impl &impl = *m_impl;
+  const auto it = impl.instances.find(entity);
+  if (it == impl.instances.end() || !it->second.started || !impl.engine.entity(entity).valid())
+    return;
+  std::optional<GameEntity> partner; // nil when it is gone
+  if (impl.engine.entity(other).valid())
+    partner = impl.engine.entity(other);
+  impl.call(it->second, "onPairEnded", impl.engine.entity(entity), partner, broken);
+}
 void ScriptSystem::animationEvent(Entity entity, const AnimationEvent &event) { m_impl->animationEvent(entity, event); }
 size_t ScriptSystem::getInstanceCount() const { return m_impl->instances.size(); }
 size_t ScriptSystem::getOwnerCount() const { return m_impl->owned.ownerCount(); }

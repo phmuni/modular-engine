@@ -178,6 +178,18 @@ public:
   // still.
   void setCharacterCarried(Entity entity, bool carried, const std::optional<glm::vec3> &walking = std::nullopt);
 
+  // A character that is kept beside another entity (a PairSystem's): in every step it goes to that one's place plus
+  // `away`, as its `move` would take it, so walls and steps still count; `within` is the seconds it takes to get there.
+  // Nothing: it is let go.
+  struct CharacterFollow {
+    Entity leader = -1;
+    glm::vec3 away{0.0f}; // world space; y is not used
+    float within = 0.0f;
+  };
+  void setCharacterFollow(Entity entity, const std::optional<CharacterFollow> &follow);
+  // Two that stand in each other's place: their characters move through one another
+  void setCompanions(Entity a, Entity b, bool companions);
+
   // ---- Ragdolls ----
   // Bodies that are not components: a jointed set of capsules for one entity (the character that falls limp), made and
   // removed by the RagdollSystem. They are dynamic, on the "ragdoll" collision layer, never collide with each other,

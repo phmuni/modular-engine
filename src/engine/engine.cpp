@@ -26,6 +26,7 @@
 #include "systems/ai/behaviorSystem.h"
 #include "systems/animation/animationGraph.h"
 #include "systems/animation/animationSystem.h"
+#include "systems/animation/pairSystem.h"
 #include "systems/app/cameraSystem.h"
 #include "systems/app/inputSystem.h"
 #include "systems/app/timeSystem.h"
@@ -407,7 +408,10 @@ void Engine::updateBodies() {
     tellNavLinks();
   }
   // What the animation's root bones moved last frame goes in as the characters' move, over what scripts and agents set
+  // (and of two that are paired nothing else counts)
+  m_systemManager.getSystem<PairSystem>().restore(simDt);
   m_systemManager.getSystem<AnimationSystem>().applyRootMotion(simDt);
+  m_systemManager.getSystem<PairSystem>().update(simDt);
   m_systemManager.getSystem<RagdollSystem>().update(simDt);
   // Characters that start limp (RagdollSettings::startLimp) go limp as the game runs, not while the editor is open
   if (!m_editing.isFrozen())
@@ -585,6 +589,7 @@ void Engine::update(bool &isRunning, bool pollInput) {
   updateBodies();
   updateAnimation();
   tellAnimationEvents();
+  tellPairs();
   {
     PROFILE_SCOPE("trails");
     m_systemManager.getSystem<TrailSystem>().update(timeSystem.getDeltaTime());
@@ -931,6 +936,9 @@ void Engine::registerSystems() {
   m_systemManager.insert<RagdollSystem>(
       m_componentManager, m_systemManager.getSystem<ResourceSystem>(), m_systemManager.getSystem<PhysicsSystem>(),
       m_systemManager.getSystem<AnimationSystem>(), m_systemManager.getSystem<TransformSystem>());
+  m_systemManager.insert<PairSystem>(m_componentManager, m_systemManager.getSystem<PhysicsSystem>(),
+                                     m_systemManager.getSystem<AnimationSystem>(),
+                                     m_systemManager.getSystem<RagdollSystem>());
   m_systemManager.insert<ScriptSystem>(*this);
   auto behaviors = std::make_unique<GameBehaviors>(*this);
   m_behaviors = behaviors.get();

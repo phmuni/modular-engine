@@ -20,6 +20,7 @@
 #include "rendering/resources/material.h"
 #include "scripting/scriptSystem.h"
 #include "systems/animation/animationSystem.h"
+#include "systems/animation/pairSystem.h"
 #include "systems/app/timeSystem.h"
 #include "systems/physics/modelQueries.h"
 #include "systems/physics/ragdollSystem.h"
@@ -166,8 +167,33 @@ void Engine::tellNavLinks() {
       for (const auto &listener : listeners)
         if (m_entityManager.isAlive(event.agent))
           listener(entity(event.agent), entity(event.link), event.started);
+      if (event.started)
+        m_systemManager.getSystem<PairSystem>().stop(event.agent); // it is off on its own
       if (m_entityManager.isAlive(event.agent))
         m_systemManager.getSystem<ScriptSystem>().navLink(event.agent, event.link, event.started);
+    }
+  }
+}
+
+void Engine::onPairEnded(std::function<void(const GameEntity &, const GameEntity &, bool)> listener) {
+  m_pairListeners.push_back(std::move(listener));
+}
+
+void Engine::tellPairs() {
+  auto &pairs = m_systemManager.getSystem<PairSystem>();
+  pairs.endFinished();
+  // A listener may break off another: its event comes in the round after, a few at most
+  for (int round = 0; round < 8; ++round) {
+    const std::vector<PairSystem::Ended> ended = pairs.takeEnded();
+    if (ended.empty())
+      return;
+    for (const PairSystem::Ended &event : ended) {
+      const auto listeners = m_pairListeners;
+      for (const auto &listener : listeners)
+        if (m_entityManager.isAlive(event.entity))
+          listener(entity(event.entity), entity(event.other), event.broken);
+      if (m_entityManager.isAlive(event.entity))
+        m_systemManager.getSystem<ScriptSystem>().pairEnded(event.entity, event.other, event.broken);
     }
   }
 }

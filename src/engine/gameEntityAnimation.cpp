@@ -10,8 +10,10 @@
 #include "rendering/resources/mesh.h"
 #include "systems/animation/animationGraph.h"
 #include "systems/animation/animationSystem.h"
+#include "systems/animation/pairSystem.h"
 #include "systems/physics/ragdollSystem.h"
 #include "systems/render/resourceSystem.h"
+#include "systems/scene/navigationSystem.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -176,6 +178,41 @@ void GameEntity::stopLookAt() {
 bool GameEntity::isLookingAt() const {
   const Entity model = animatedModel();
   return model >= 0 && system<AnimationSystem>().isLookingAt(model);
+}
+
+bool GameEntity::pair(const GameEntity &target, const PairOptions &options) {
+  if (!valid() || !target.valid())
+    return false;
+  if (navLink().valid() || target.navLink().valid())
+    return false;
+  PairSystem &pairs = system<PairSystem>();
+  std::string mistake;
+  if (!pairs.start(m_id, target.m_id, options, mistake)) {
+    if (!mistake.empty())
+      LOG_W("[Entity] pair: %s with %s: %s", describe().c_str(), target.describe().c_str(), mistake.c_str());
+    return false;
+  }
+  const auto begin = [&](Entity model, const std::string &state, const std::string &clip) {
+    if (!state.empty()) {
+      system<AnimationSystem>().playState(model, state, options.fade);
+    } else if (!clip.empty()) {
+      GameEntity(*m_engine, model).play(clip, options.fade, false);
+      m_engine->get<Animator>(model).time = 0.0f; // from its start, also when it was playing it
+    }
+  };
+  begin(pairs.modelOf(m_id), options.state, options.clip);
+  begin(pairs.modelOf(target.m_id), options.targetState, options.targetClip);
+  return true;
+}
+
+void GameEntity::stopPair() {
+  if (m_engine)
+    system<PairSystem>().stop(m_id);
+}
+
+GameEntity GameEntity::pairedWith() const {
+  const Entity other = m_engine ? system<PairSystem>().partner(m_id) : -1;
+  return other != -1 ? GameEntity(*m_engine, other) : GameEntity();
 }
 
 bool GameEntity::ragdoll(bool on, const RagdollOptions &options) {

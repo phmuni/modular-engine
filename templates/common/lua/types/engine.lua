@@ -70,6 +70,10 @@ onAnimationEvent = nil
 ---from "start" on (neither gravity nor `move` moves it), and calls self:finishNavLink() when it is there.
 ---@type fun(self: Entity, link: Entity?, phase: "start"|"end")
 onNavLink = nil
+---The pair the entity was in (`self:pair`) is over: the animation of either ended, or with `broken` it was cut short
+---(stopPair, or one of them was destroyed, went limp or was taken elsewhere). `other` is nil if it is gone.
+---@type fun(self: Entity, other: Entity?, broken: boolean)
+onPairEnded = nil
 
 ---The functions that the Action and Condition nodes of the entity's behavior tree call, by name (see docs/ai.md of the engine): `function
 ---behavior.swing(self, with)`, where `with` is the node's text. An action runs as a coroutine, so it may wait(); it worked
@@ -817,6 +821,35 @@ function Entity:ragdoll(on, options) end
 ---Whether the ragdoll's bodies are there (not while the pose is blending back).
 ---@return boolean
 function Entity:isRagdoll() end
+
+---@class PairOptions
+---@field state? string the state of its animation state machine that it plays, from the start
+---@field clip? string or else a clip of its model. Neither: it goes on with what it plays
+---@field targetState? string the same for the target
+---@field targetClip? string
+---@field offset? vec3 where the target is on the ground, as seen by this entity: -z is ahead (vec3(0, 0, -1))
+---@field turn? number degrees the target is turned from the way this entity faces: 180 face to face, 0 its back to it (180)
+---@field bringTarget? boolean the target goes to its place, instead of this entity (false)
+---@field blend? number seconds it takes to get there (0.15)
+---@field fade? number seconds the animations take to come in (0.1)
+---@field hold? boolean false: once in place each goes where its own root motion takes it (true)
+
+---Two characters in one animation: a backstab, a riposte, a grab. Both begin their side of it, this one goes to its
+---place beside `target`, and they stay so until either's state or clip is over: nothing else moves or turns them
+---meanwhile, and they do not push each other. Their scripts get onPairEnded(self, other, broken). False when they
+---cannot now: one is gone, limp, on a NavLink or in another pair; or, with a warning, when a state or a clip is not
+---there. How near they must be, and who may do it to whom, is the game's to check first.
+---@param target Entity
+---@param options? PairOptions
+---@return boolean
+function Entity:pair(target, options) end
+
+---Lets both go before their animations are over; what they play goes on.
+function Entity:stopPair() end
+
+---The other one of the pair it is in, or nil.
+---@return Entity?
+function Entity:pairedWith() end
 
 ---@class TeleportOptions
 ---@field rotation? vec3 its rotation there, in degrees (not given: it keeps its own)

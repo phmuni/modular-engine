@@ -462,3 +462,29 @@ TEST_CASE(nav_link_arc_starts_ends_and_clears_the_higher_end) {
   link.duration = 3.0f;
   CHECK_NEAR(navLinkSeconds(link, glm::vec3(0), glm::vec3(3, 0, 0), 3.5f), 3.0f, 1e-5f);
 }
+
+// Two in a paired animation (GameEntity::pair): the agent that leaves over a link leaves the other one too
+TEST_CASE(nav_link_a_crossing_breaks_off_a_pair_and_none_begins_on_it) {
+  twoFloors(engine);
+  linkAcross(engine);
+  GameEntity agent = walker(engine, -4);
+  GameEntity other = engine.create("Other", Desc().at(-3.5f, 0.9f, 2).character());
+  auto broken = std::make_shared<int>(0);
+  engine.onPairEnded([broken](const GameEntity &, const GameEntity &, bool wasBroken) { *broken += wasBroken; });
+  steps.step(3, [&engine, agent]() mutable {
+    CHECK(buildMap(engine));
+    CHECK(agent.moveTo(glm::vec3(8, 0, 0)));
+  });
+  steps.until([agent]() { return agent.position().x > -2.06f; }, "the agent is about to jump", 200,
+              [agent, other]() mutable {
+                CHECK(!agent.navLink().valid());
+                CHECK(other.pair(agent));
+              });
+  steps.step(2, [agent, other, broken]() mutable {
+    CHECK(agent.navLink().valid());
+    CHECK(!agent.pairedWith().valid());
+    CHECK_EQ(*broken, 2);
+    CHECK(!other.pair(agent));
+    CHECK(!agent.pair(other));
+  });
+}

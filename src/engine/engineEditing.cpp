@@ -23,6 +23,7 @@
 #include "scripting/scriptSystem.h"
 #include "systems/ai/behaviorSystem.h"
 #include "systems/animation/animationSystem.h"
+#include "systems/animation/pairSystem.h"
 #include "systems/app/cameraSystem.h"
 #include "systems/app/inputSystem.h"
 #include "systems/app/timeSystem.h"
@@ -185,6 +186,7 @@ void EngineEditing::restoreScene(SceneSnapshot snapshot, bool dropRuntime, bool 
     cameraSystem.removeActiveCamera();
   m_engine.m_systemManager.getSystem<LightSystem>().rebuild(m_engine.m_componentManager);
   m_engine.m_systemManager.getSystem<RenderSystem>().resetCaches();
+  m_engine.m_systemManager.getSystem<PairSystem>().reset();
   m_engine.m_systemManager.getSystem<PhysicsSystem>().reset();
   // The walls may be back or gone: the navigation map is built again (with its last settings) on the next update
   m_engine.m_systemManager.getSystem<NavigationSystem>().cancelLinks();

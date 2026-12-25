@@ -23,6 +23,7 @@
 #include "rendering/resources/customShader.h"
 #include "systems/ai/behaviorTree.h"
 #include "systems/animation/inverseKinematics.h"
+#include "systems/animation/pairOptions.h"
 #include "systems/physics/ragdollOptions.h"
 #include "systems/scene/teleportOptions.h"
 #include <cstdint>
@@ -374,6 +375,16 @@ public:
   void lookAt(const GameEntity &target, const LookAtOptions &options = LookAtOptions());
   void stopLookAt();
   bool isLookingAt() const;
+  // Two characters in one animation (docs/animation.md, "Paired animations"): a backstab, a riposte, a grab. Both begin
+  // their side of it, this one goes to its place beside `target` (or the target to its own, with `bringTarget`) over
+  // `options.blend` seconds, and they stay so until either's state or clip is over: nothing else moves or turns them
+  // meanwhile, and they do not push each other. False when they cannot now: one is gone, limp, on a NavLink or in
+  // another pair; or, with a warning, when a state or a clip is not there. How near they must be, and who may do it to
+  // whom, is the game's to check first. Engine::onPairEnded tells when it is over; stopPair lets both go sooner, with
+  // what they play going on. pairedWith is the other one (none: valid() is false).
+  bool pair(const GameEntity &target, const PairOptions &options = PairOptions());
+  void stopPair();
+  GameEntity pairedWith() const;
   // Makes the character go limp and fall by physics (on), with a push `options.impulse` at `options.at`; or gets it up
   // again (off), blending from the ragdoll's pose to the animation over `options.blendBack` seconds with the character
   // standing where the hips ended (see docs/characters.md, "Ragdoll"). False when there is no skinned model

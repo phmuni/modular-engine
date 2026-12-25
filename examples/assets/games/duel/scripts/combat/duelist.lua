@@ -1,11 +1,14 @@
 -- The body the player and the guards share: a capsule with a model under it, a sword on its hand, a Fighter for the
 -- rules and a Performer for the moves. The scripts on top (player.lua, guard.lua) only decide what to do.
 --
+-- Some blows two share (combat/critical.lua): `strikeCritical` begins one if somebody near is open to it.
+--
 -- `untouchable` makes every blow miss, while it is set (a rest at a bonfire, a boss's roar).
 --
 -- An entity's `duelist` field is how another one's sword reaches it.
 
 local Performer = require("games/duel/scripts/combat/performer")
+local Critical = require("games/duel/scripts/combat/critical")
 local Feedback = require("games/duel/scripts/combat/feedback")
 local Ground = require("games/duel/scripts/combat/ground")
 local Moves = require("games/duel/scripts/combat/moves")
@@ -23,7 +26,7 @@ local function trail(sword)
 end
 
 -- options: fighter (combat/fighter.lua), foes (the tag of whom its sword hurts), onReceive(outcome, attacker), staggerMove
--- (what it plays when its poise breaks, "stagger" without it)
+-- (what it plays when its poise breaks, "stagger" without it), backstab (false: its back is no weaker than the rest of it)
 function Duelist.new(entity, options)
   local self = setmetatable({}, Duelist)
   self.entity = entity
@@ -31,7 +34,9 @@ function Duelist.new(entity, options)
   self.foes = options.foes
   self.onReceive = options.onReceive
   self.staggerMove = options.staggerMove or "stagger"
+  self.backstab = options.backstab ~= false
   self.model = entity:children()[1]
+  self.size = self.model.scale.y / 0.8 -- 1 is the knight's
   for _, part in ipairs(self.model:children()) do
     if part:hasHitbox() then
       self.sword = part
@@ -61,6 +66,23 @@ function Duelist:perform(name)
   return true
 end
 
+-- A blow that takes two, when somebody is open to one now
+function Duelist:strikeCritical()
+  local stamina = self.fighter.stamina
+  if self.fighter:dead() or not self.performer:free() or (stamina and not stamina:canAct()) then
+    return false
+  end
+  local kind, foe = Critical.find(self)
+  if not kind or not Critical.start(self, kind, foe) then
+    return false
+  end
+  if stamina then
+    stamina:spend(self.performer.move.cost or 0)
+  end
+  Feedback.sound("swing", self.entity.position, 0.5)
+  return true
+end
+
 function Duelist:raiseGuard(up)
   self.model:setParam("block", up and not self.performer:busy() and not self.fighter:dead())
 end
@@ -70,19 +92,32 @@ function Duelist:guarding()
   return not self.performer:busy() and (shield == "block" or shield == "blocking")
 end
 
+-- Nothing hurts it now: a dodge, someone getting up, or a blow it shares with another
+function Duelist:invulnerable()
+  return self.untouchable or self.performer:inWindow("invulnerable") or self.entity:pairedWith() ~= nil
+end
+
+-- Where a blow from `attacker` lands on it
+local function chestOf(self, attacker)
+  local chest = self.entity.position + vec3(0, 0.35, 0)
+  return attacker and chest + Ground.way(self.entity.position, attacker.position) * 0.35 or chest
+end
+
+function Duelist:bleed(attacker, count)
+  local chest = chestOf(self, attacker)
+  Feedback.sparks(chest, vec3(0.8, 0.08, 0.05), count)
+  Feedback.sound("hit", chest)
+end
+
 -- What a blow looks like on whom it lands
 local function react(self, outcome, blow, attacker)
   local entity = self.entity
-  local chest = entity.position + vec3(0, 0.35, 0)
-  if attacker then
-    chest = chest + Ground.way(entity.position, attacker.position) * 0.35
-  end
+  local chest = chestOf(self, attacker)
   if outcome == "blocked" or outcome == "guardBroken" then
     Feedback.sparks(chest, vec3(1, 0.8, 0.4), outcome == "blocked" and 14 or 30)
     Feedback.sound(outcome == "blocked" and "block" or "guard_break", chest)
   elseif outcome ~= "dodged" and outcome ~= "dead" then
-    Feedback.sparks(chest, vec3(0.8, 0.08, 0.05), 18)
-    Feedback.sound("hit", chest)
+    self:bleed(attacker, 18)
   end
   if outcome == "guardBroken" then
     self.performer:start("guardBroken", true)
@@ -98,20 +133,28 @@ local function react(self, outcome, blow, attacker)
   end
 end
 
--- A blow from `attacker`; what became of it (see combat/fighter.lua)
-function Duelist:receive(blow, attacker)
-  local facing = attacker and self.entity.forward:dot(Ground.way(self.entity.position, attacker.position)) or -1
-  local outcome = self.fighter:receive(blow, {
-    invulnerable = self.untouchable or self.performer:inWindow("invulnerable"),
-    guarding = self:guarding(),
-    exposed = self.performer:doing("guardBroken"),
-    facing = facing,
-  })
+local function take(self, blow, attacker, situation)
+  local outcome = self.fighter:receive(blow, situation)
   react(self, outcome, blow, attacker)
   if self.onReceive then
     self.onReceive(outcome, attacker)
   end
   return outcome
+end
+
+-- A blow from `attacker`; what became of it (see combat/fighter.lua)
+function Duelist:receive(blow, attacker)
+  return take(self, blow, attacker, {
+    invulnerable = self:invulnerable(),
+    guarding = self:guarding(),
+    exposed = self.performer:doing("guardBroken"),
+    facing = attacker and self.entity.forward:dot(Ground.way(self.entity.position, attacker.position)) or -1,
+  })
+end
+
+-- A blow that nothing stops: the end of a critical one
+function Duelist:suffer(blow, attacker)
+  return take(self, blow, attacker, {})
 end
 
 -- Up again, whole
@@ -144,6 +187,7 @@ end
 function Duelist:update(dt, options)
   local performer = self.performer
   performer:update(dt)
+  Critical.update(self)
   -- Nothing comes back in the middle of a move
   self.fighter:update(dt, performer:busy() and 0 or options.staminaRate or 1)
   if self.sword then
@@ -155,6 +199,9 @@ function Duelist:update(dt, options)
   end
   if not performer:busy() then
     return nil
+  end
+  if performer.move.seize and not self.critical and performer:inWindow("seize") then
+    Critical.seize(self, performer.move.seize)
   end
   if options.aim and performer:inWindow("aim") then
     Ground.turn(self.entity, options.aim, (options.turnSpeed or 360) * dt)

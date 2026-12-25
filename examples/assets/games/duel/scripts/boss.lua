@@ -38,6 +38,7 @@ local PATTERNS = {
   { moves = { "bossSweep" }, near = 0, far = 3.2, weight = 2 },
   { moves = { "bossChop" }, near = 0, far = 3.2, weight = 2 },
   { moves = { "bossSweep", "bossChop" }, near = 0, far = 3.0, weight = 2 },
+  { moves = { "bossImpale" }, near = 1.5, far = 4.5, weight = 2, cooldown = 10 },
   { moves = { "bossLunge" }, near = 4, far = 8.5, weight = 3, cooldown = 4 },
   { moves = { "bossSlam" }, near = 0, far = 4, phase = 2, weight = 3, cooldown = 7 },
   { moves = { "bossSweep", "bossChop", "bossSweep", "bossSlam" }, near = 0, far = 3.0, phase = 2, weight = 2, cooldown = 9 },
@@ -111,6 +112,7 @@ function onStart(self)
   self.body = Duelist.new(self, {
     foes = "player",
     fighter = Fighter.new({ health = self.health, poise = Poise.new({ max = self.poise }) }),
+    backstab = false,
     staggerMove = "guardBroken", -- its poise broken, it is as open as a broken guard
     onReceive = function(outcome, attacker)
       if outcome == "killed" then

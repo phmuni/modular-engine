@@ -48,6 +48,10 @@ An animation event of the entity's state machine (see docs/animation.md of the e
 
 The entity, a NavAgent, came to a NavLink and leaves the ground (`phase` "start"), or is over it ("end"): play the animation here. `link` is the link's entity, nil if it is gone. Over a `manual` link the script sets self.position from "start" on (neither gravity nor `move` moves it), and calls self:finishNavLink() when it is there.
 
+### `onPairEnded(self: Entity, other: Entity?, broken: boolean)`
+
+The pair the entity was in (`self:pair`) is over: the animation of either ended, or with `broken` it was cut short (stopPair, or one of them was destroyed, went limp or was taken elsewhere). `other` is nil if it is gone.
+
 ### `behavior`
 
 The functions that the Action and Condition nodes of the entity's behavior tree call, by name (see docs/ai.md of the engine): `function behavior.swing(self, with)`, where `with` is the node's text. An action runs as a coroutine, so it may wait(); it worked unless it returns false. A condition answers at once, true or false.
