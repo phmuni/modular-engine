@@ -1,0 +1,46 @@
+<rml>
+<head>
+	<title>Menu test document, for the gamepad and the arrows</title>
+	<style>
+		body, div { display: block; font-family: LatoLatin; font-size: 12dp; }
+		body { width: 100%; height: 100%; }
+		body, button, input { nav: auto; }
+		button, input { tab-index: auto; }
+		button { display: block; font-family: LatoLatin; width: 100dp; height: 20dp; }
+		input.range { display: block; width: 200dp; height: 20dp; }
+		input.range slidertrack { height: 6dp; }
+		input.range sliderbar { width: 20dp; height: 20dp; }
+		.disabled { focus: none; }
+		.side { display: flex; }
+		.side input.range { width: 20dp; height: 100dp; }
+		.side input.range slidertrack { width: 6dp; height: auto; }
+		#list { height: 60dp; overflow: hidden auto; }
+		#text { height: 60dp; overflow: hidden auto; }
+		#long { height: 600dp; }
+	</style>
+</head>
+<body data-model="menu_gamepad">
+	<div data-if="screen == 'main'">
+		<button id="pad_first" data-event-click="action('first')">First</button>
+		<div class="disabled"><button id="pad_disabled" data-event-click="action('disabled')">Disabled</button></div>
+		<input id="pad_slider" type="range" min="0" max="1" step="0.01" data-value="settings.masterVolume"/>
+		<button id="pad_second" data-event-click="show('second')">Second</button>
+		<button id="pad_over" data-event-click="open('../tests/fixtures/ui/menu_options.rml')">Over</button>
+		<button id="pad_read" data-event-click="show('text')">Read</button>
+	</div>
+	<div data-if="screen == 'second'">
+		<div id="list">
+			<button id="pad_item1">1</button><button id="pad_item2">2</button><button id="pad_item3">3</button>
+			<button id="pad_item4">4</button><button id="pad_item5">5</button><button id="pad_item6">6</button>
+		</div>
+		<button id="pad_auto" autofocus="autofocus" data-event-click="back()">Back</button>
+	</div>
+	<div data-if="screen == 'vertical'" class="side">
+		<input id="pad_vertical" type="range" orientation="vertical" min="0" max="1" step="0.01" data-value="settings.masterVolume"/>
+		<button id="pad_beside">Beside</button>
+	</div>
+	<div data-if="screen == 'text'">
+		<div id="text"><div id="long">A text with nothing to press in it</div></div>
+	</div>
+</body>
+</rml>

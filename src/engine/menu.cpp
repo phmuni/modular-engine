@@ -4,11 +4,14 @@
 #include "engine/menu.h"
 
 #include "engine/engine.h"
+#include "engine/menuNavigation.h"
 #include "engine/pauseMenu.h"
 #include "engine/playerSettings.h"
 #include "foundation/config.h"
 #include "foundation/logger.h"
 #include "scripting/scriptSystem.h"
+#include "systems/app/inputSystem.h"
+#include "systems/app/timeSystem.h"
 #include "systems/scene/saveData.h"
 #include "systems/ui/gameUISystem.h"
 #include <RmlUi/Core.h>
@@ -123,6 +126,17 @@ struct MenuSystem::Impl {
   std::vector<Menu *> stack;                // the open ones, the one on top last
   std::unique_ptr<PauseMenu> pauseFacade;
   Menu *pauseMenu = nullptr;
+  MenuNavigation navigation;
+
+  InputSystem &input() { return engine.getSystemManager().getSystem<InputSystem>(); }
+
+  // Escape, or the gamepad's Start, with no menu open
+  void openPause() {
+    if (pauseFacade->isEnabled() && pauseMenu->options().escape != MenuEscape::None && !engine.editing().isFrozen())
+      pauseMenu->open();
+  }
+  // What the gamepad does to the menus
+  void navigate();
 
   std::function<void(const std::string &)> openedCallback;
   std::function<void(const std::string &)> closedCallback;
@@ -165,8 +179,14 @@ struct Menu::Impl {
   NamedValues<Rml::String> labels;
   NamedValues<bool> enabledValues;
   Rml::String screen = MAIN_SCREEN;
-  std::vector<std::string> screenStack; // the screens to go back to
-  std::map<std::string, Value> shown;   // what the document was last given, to tell its own edits from the game's
+  // The screens to go back to, each with what had the focus when it was left
+  struct Left {
+    std::string screen;
+    Rml::ObserverPtr<Rml::Element> focus;
+  };
+  std::vector<Left> screenStack;
+  Rml::ObserverPtr<Rml::Element> focusBelow; // what had it when another menu was opened over this one
+  std::map<std::string, Value> shown;        // what the document was last given, to tell its own edits from the game's
   std::vector<Request> requests;
 
   std::function<void()> openedCallback;
@@ -297,6 +317,8 @@ struct Menu::Impl {
       context->RemoveDataModel(modelName);
     }
     document = nullptr;
+    screenStack.clear();
+    focusBelow = nullptr;
     model = Rml::DataModelHandle(); // gone with its model
     loadedPath.clear();
   }
@@ -343,16 +365,31 @@ struct Menu::Impl {
   void display() {
     shown.clear();
     sync();
-    document->Show(Rml::ModalFlag::Modal, Rml::FocusFlag::Document);
+    // Over a game that goes on being played, the arrows, Space and Enter stay the game's: it takes no focus by itself
+    document->Show(Rml::ModalFlag::Modal, options.blockInput ? Rml::FocusFlag::Document : Rml::FocusFlag::None);
     document->PullToFront(); // over the game's own documents, whenever they were loaded
+  }
+
+  Rml::ObserverPtr<Rml::Element> focus() const {
+    Rml::Element *leaf = document->GetFocusLeafNode();
+    return leaf && leaf != document ? leaf->GetObserverPtr() : nullptr;
+  }
+
+  // Going back lands on the button that led away, lit unless the mouse is what the player uses
+  void restoreFocus(const Rml::ObserverPtr<Rml::Element> &element) {
+    if (element)
+      element->Focus(system.m_impl->input().getDevice() != InputDevice::Mouse);
   }
 
   void setOpen(const std::string &startScreen = {}) {
     if (open || !load())
       return;
     std::vector<Menu *> &menus = stack();
-    if (!menus.empty())
-      menus.back()->m_impl->document->Hide(); // the one below waits, out of sight
+    if (!menus.empty()) { // the one below waits, out of sight
+      Impl &below = *menus.back()->m_impl;
+      below.focusBelow = below.focus();
+      below.document->Hide();
+    }
     open = true;
     menus.push_back(&self);
     // The cursor and the pause are the menu's now; the game's (or the menu's below) come back when it closes
@@ -389,8 +426,10 @@ struct Menu::Impl {
       engine.setToggle(Toggle::Paused, wasPaused);
     save().writeIfChanged();
     if (!menus.empty()) { // the one below is the one on top again
-      menus.back()->m_impl->requests.clear();
-      menus.back()->m_impl->display();
+      Impl &below = *menus.back()->m_impl;
+      below.requests.clear();
+      below.display();
+      below.restoreFocus(std::exchange(below.focusBelow, nullptr));
     }
     engine.scripts().menuClosed(name);
     if (closedCallback)
@@ -402,7 +441,7 @@ struct Menu::Impl {
   void showScreen(const std::string &target) {
     if (target.empty() || target == screen)
       return;
-    screenStack.push_back(screen);
+    screenStack.push_back({screen, focus()});
     screen = target;
     dirtyModel("screen");
   }
@@ -412,9 +451,11 @@ struct Menu::Impl {
       setClosed();
       return;
     }
-    screen = screenStack.back();
+    const Left left = std::move(screenStack.back());
     screenStack.pop_back();
+    screen = left.screen;
     dirtyModel("screen");
+    restoreFocus(left.focus);
     save().writeIfChanged();
   }
 
@@ -591,6 +632,11 @@ bool MenuSystem::blocksInput() const {
   return false;
 }
 
+bool MenuSystem::usesGamepad() const {
+  return !m_impl->stack.empty() && m_impl->stack.back()->options().blockInput &&
+         m_impl->input().getDevice() == InputDevice::Gamepad;
+}
+
 bool MenuSystem::showsCursor() const {
   for (const Menu *menu : m_impl->stack)
     if (menu->options().freeCursor)
@@ -621,14 +667,38 @@ void MenuSystem::onAction(std::function<void(const std::string &, const std::str
   m_impl->actionCallback = std::move(callback);
 }
 
-void MenuSystem::update(bool escapePressed) {
+void MenuSystem::Impl::navigate() {
+  const InputSystem &pad = input();
+  const bool start = pad.wasRawGamepadButtonPressed(SDL_GAMEPAD_BUTTON_START);
+  if (stack.empty() || !stack.back()->options().blockInput) { // the gamepad is the game's
+    navigation.rest();
+    if (stack.empty() && start && !pad.isGamepadButtonBound(SDL_GAMEPAD_BUTTON_START))
+      openPause();
+    return;
+  }
+  // The button that opened the pause menu closes it, wherever the player is in it
+  if (start && stack.front() == pauseMenu && pauseMenu->options().escape != MenuEscape::None) {
+    pauseMenu->close();
+    return;
+  }
+  Menu::Impl &top = *stack.back()->m_impl;
+  const float seconds = engine.getSystemManager().getSystem<TimeSystem>().getUnscaledDeltaTime();
+  if (navigation.update(pad, *engine.uiContext(), *top.document, seconds))
+    top.requests.push_back({Menu::Impl::Request::Kind::Escape, {}});
+}
+
+void MenuSystem::update() {
   Impl &impl = *m_impl;
-  if (escapePressed) {
-    if (!impl.stack.empty()) // Escape is the top menu's alone
-      impl.stack.back()->m_impl->requests.push_back({Menu::Impl::Request::Kind::Escape, {}});
-    else if (impl.pauseFacade->isEnabled() && impl.pauseMenu->options().escape != MenuEscape::None &&
-             !impl.engine.editing().isFrozen())
-      impl.pauseMenu->open();
+  // While a scene is edited the menus are not drawn, and the keys are the editor's
+  if (impl.engine.editing().playMode() != EngineEditing::PlayMode::Editing) {
+    if (impl.input().wasEscapePressed()) {
+      if (!impl.stack.empty()) // Escape is the top menu's alone
+        impl.stack.back()->m_impl->requests.push_back({Menu::Impl::Request::Kind::Escape, {}});
+      else
+        impl.openPause();
+    } else {
+      impl.navigate();
+    }
   }
   if (impl.stack.empty())
     return;

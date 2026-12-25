@@ -5,6 +5,7 @@ Documents, the HUD, menus, and the player's options. Part of the [documentation]
 - [Game UI](#game-ui)
 - [Menus](#menus)
 - [Menu documents and screens](#menu-documents-and-screens)
+- [Menus with a gamepad or the keyboard](#menus-with-a-gamepad-or-the-keyboard)
 - [Player settings](#player-settings)
 
 ## Game UI
@@ -90,7 +91,7 @@ Opening it pauses the game like `F7` does, frees the cursor and keeps keys, clic
 game until it closes (`Escape` again, or Resume; in Options it goes back first).
 
 ```lua
-ui.pauseMenu(true)       -- Escape opens it; returns the pause menu's Menu
+ui.pauseMenu(true)       -- Escape (Start on a gamepad) opens it; returns the pause menu's Menu
 ui.pauseMenu():open()    -- from code; ui.pauseMenu():open("options") starts on a screen of the document
 ui.pauseMenu():close()
 if ui.pauseMenu():isOpen() then ... end
@@ -114,7 +115,7 @@ ui.pauseMenu{
   pause      = true,                  -- opening pauses the game; false: physics, animation and scripts keep running under it
   freeCursor = true,                  -- opening frees the mouse and shows the cursor; closing gives it back as it was
   blockInput = true,                  -- keys and clicks do not reach the game while it is open
-  escape     = true,                  -- Escape opens it, goes back a screen and closes it; false: Escape does nothing
+  escape     = true,                  -- Escape opens it, goes back a screen and closes it; false: Escape and Start do nothing
 }
 ```
 
@@ -289,6 +290,43 @@ already switch in the frame they are asked for and never show it.
 The example game of a new project uses all of this: `game.lua` shows the main menu on start, Play starts a round that
 lasts until a meteor hits the player, and the game over screen (`New record!` or `Game over`, with the time) offers Try
 again and Main menu.
+
+## Menus with a gamepad or the keyboard
+
+A menu that keeps the input from the game (`blockInput`, the default) is used with a gamepad as well as with the mouse:
+
+| Gamepad | Keyboard | What it does |
+| --- | --- | --- |
+| D-pad or left stick | Arrows | Moves to the nearest control that way, and again while it is held; left and right move a slider |
+| Bottom button (A, Cross) | `Enter`, `Space` | Presses it |
+| Right button (B, Circle) | `Escape` | Back, by the menu's `escape` option |
+| Right stick | | Scrolls the part of the document around it that scrolls |
+| Start | `Escape` | Opens the pause menu, if it is enabled, and closes it. A game with Start in an action or an axis keeps it: only the closing is left |
+| | `Tab` | Moves to the next one in the document's order (the arrows stay inside a list that scrolls; the gamepad and `Tab` leave it) |
+
+With a gamepad there is always something in focus: the first control of the screen, or the one with the `autofocus`
+attribute. Going back lands on the button that led away. The cursor hides while the gamepad is what is being used, and
+comes back when the mouse moves.
+
+What can have the focus, and how it looks, is up to the document's style. The menus of a new project have these rules
+in `pauseMenu.rcss`; a document with a style of its own needs them too:
+
+```css
+body, button, input { nav: auto; }             /* a direction moves to the nearest one */
+button, input { tab-index: auto; }             /* these can have the focus */
+button:focus-visible { box-shadow: #6db6ff 0 0 0 3dp; }
+input.range:focus-visible sliderbar { box-shadow: #6db6ff 0 0 0 3dp; }
+.row.disabled { focus: none; }                 /* skipped, with everything inside */
+```
+
+`nav-up`, `nav-down`, `nav-left` and `nav-right` send a direction to one element by its id (`nav-down: #back;`) where the
+nearest one is not what you want. `:focus-visible` applies to the focus of a gamepad or the keyboard, and `:focus` to
+that of a click too. Leave `tab-index` out of a HUD: a button clicked there would keep the focus, and take `Space` and
+`Enter` from the game. A menu with `blockInput = false` leaves the gamepad to the game, and the keyboard too until
+something in it is clicked.
+
+`input.device()` tells what the player used last (`"keyboard"`, `"mouse"` or `"gamepad"`), for prompts that name a
+button.
 
 ## Player settings
 

@@ -1,0 +1,4 @@
+{
+  "actions": { "jump": ["Space", "gamepad:south"] },
+  "axes": { "moveX": ["A/D", "gamepad:leftx"] }
+}

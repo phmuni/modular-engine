@@ -104,5 +104,22 @@ void LuaBindings::bindInput() {
     engine.input().simulateMouseButton(static_cast<MouseButton>(button.value_or(1)), down.value_or(true));
   });
   input.set_function("simulateMouseMove", [this](float x, float y) { engine.input().simulateMouseMove(x, y); });
+  input.set_function("simulateGamepad", [this](const std::string &name, Optional<float> value) {
+    if (!engine.input().simulateGamepad(name, value.value_or(1.0f)))
+      report("input.simulateGamepad",
+             "input.simulateGamepad: \"" + name + "\" is not a gamepad's button or axis (south, dpup, leftx...)");
+  });
+  // What the player used last: "keyboard", "mouse" or "gamepad"
+  input.set_function("device", [this]() {
+    switch (engine.input().device()) {
+    case InputDevice::Mouse:
+      return "mouse";
+    case InputDevice::Gamepad:
+      return "gamepad";
+    case InputDevice::Keyboard:
+      break;
+    }
+    return "keyboard";
+  });
   input.set_function("bindings", [this](const std::string &path) { return engine.input().loadBindings(path); });
 }

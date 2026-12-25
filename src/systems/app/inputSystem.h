@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <glm/glm.hpp>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -38,7 +39,14 @@ struct InputBinding {
   static InputBinding mouse(MouseButton button);
   static InputBinding gamepad(SDL_GamepadButton button);
   static InputBinding gamepad(SDL_GamepadAxis axis, float scale = 1.0f);
+  // From its name in a bindings file ("Space", "A/D", "mouse:left", "gamepad:south", "gamepad:-lefty"), and back;
+  // nothing for a name that is none of them
+  static std::optional<InputBinding> parse(const std::string &name);
+  std::string name() const;
 };
+
+// What the player used last
+enum class InputDevice { Keyboard, Mouse, Gamepad };
 
 class InputSystem : public BaseSystem {
 public:
@@ -67,6 +75,12 @@ public:
     return key > SDL_SCANCODE_UNKNOWN && key < SDL_SCANCODE_COUNT && m_keys[key];
   }
   float getFlyWheel() const { return m_flyWheel; }
+  // The gamepads as they are, for the menus, which keep them from the game (see MenuNavigation)
+  bool isRawGamepadButtonDown(SDL_GamepadButton button) const;
+  bool wasRawGamepadButtonPressed(SDL_GamepadButton button) const;
+  float getRawGamepadAxis(SDL_GamepadAxis axis) const;
+  // Whether an action or an axis reads this button
+  bool isGamepadButtonBound(SDL_GamepadButton button) const;
   // Escape went down this frame and nothing else wanted it: not the game UI (a focused field), nor the editor's
   // panels (a text field, or a focused window). The pause menu's key.
   bool wasEscapePressed() const { return m_escapePressed; }
@@ -91,6 +105,10 @@ public:
   bool simulateKey(const std::string &keyName, bool down);
   void simulateMouseButton(MouseButton button, bool down);
   void simulateMouseMove(float x, float y);
+  // A button ("south", "start", "dpup"...) or an axis ("leftx", "righttrigger"...) of a gamepad, named as in a bindings
+  // file: 0 lets go of a button, and an axis goes from -1 to 1. From the first one on, a simulated gamepad counts as
+  // connected. False for a name that is neither.
+  bool simulateGamepad(const std::string &name, float value);
 
   // Files and folders dropped on the window from the system's file manager (Finder, Explorer), with where they landed
   // in window units; the editor takes them in the frame they land (and brings them into the project), and without it
@@ -149,6 +167,9 @@ public:
 
   // Gamepads, connected or not at any time; with several, their buttons and sticks add up
   int getGamepadCount() const { return static_cast<int>(m_gamepads.size()); }
+  // What the player used last: a key, the mouse (a click or a movement) or a gamepad (a button, or a stick or a
+  // trigger past half way). A menu may have had it. The keyboard until something is used.
+  InputDevice getDevice() const { return m_device; }
   bool isGamepadButtonDown(SDL_GamepadButton button) const;
   bool wasGamepadButtonPressed(SDL_GamepadButton button) const;
   float getGamepadAxis(SDL_GamepadAxis axis) const; // -1 to 1 (triggers 0 to 1), past the dead zone
@@ -235,11 +256,17 @@ private:
 
   struct GamepadState {
     SDL_Gamepad *gamepad = nullptr;
-    bool buttons[SDL_GAMEPAD_BUTTON_COUNT]{false};
+    bool buttons[SDL_GAMEPAD_BUTTON_COUNT]{false}; // for the game: without what a menu took
+    bool held[SDL_GAMEPAD_BUTTON_COUNT]{false};    // as they are
     float axes[SDL_GAMEPAD_AXIS_COUNT]{0.0f};
   };
   std::map<SDL_JoystickID, GamepadState> m_gamepads;
-  bool m_gamepadPressed[SDL_GAMEPAD_BUTTON_COUNT]{false}; // this frame, on any gamepad
+  bool m_gamepadPressed[SDL_GAMEPAD_BUTTON_COUNT]{false};    // this frame, on any gamepad
+  bool m_rawGamepadPressed[SDL_GAMEPAD_BUTTON_COUNT]{false}; // the same, a menu's too
+  InputDevice m_device = InputDevice::Keyboard;
+  float m_mouseMoved = 0.0f; // how far the movement going on went, in pixels
+  uint64_t m_lastMotion = 0; // nanoseconds
+  void noteDevice(const SDL_Event &event);
   float m_deadZone = 0.2f;
   void openGamepad(SDL_JoystickID id);
 

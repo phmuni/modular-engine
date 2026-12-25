@@ -290,14 +290,14 @@ void Engine::updateMenus() {
   auto &menus = m_systemManager.getSystem<MenuSystem>();
   {
     PROFILE_SCOPE("menus");
-    menus.update(inputSystem.wasEscapePressed() && m_editing.m_playMode != EngineEditing::PlayMode::Editing);
+    menus.update();
   }
   inputSystem.setGameInputBlocked(menus.blocksInput() && m_editing.m_playMode != EngineEditing::PlayMode::Editing);
 
   auto &state = m_systemManager.getSystem<StateSystem>();
-  // A cursor the game hid comes back where it has to be clicked
-  m_systemManager.getSystem<WindowSystem>().setCursorVisible(m_input.isCursorVisible() || menus.showsCursor() ||
-                                                             state.isToggled(Toggle::ShowUI));
+  // A cursor the game hid comes back where it has to be clicked, and is out of the way of a menu used with a gamepad
+  const bool cursorWanted = (m_input.isCursorVisible() || menus.showsCursor()) && !menus.usesGamepad();
+  m_systemManager.getSystem<WindowSystem>().setCursorVisible(cursorWanted || state.isToggled(Toggle::ShowUI));
 }
 
 // The game's clock, and the camera

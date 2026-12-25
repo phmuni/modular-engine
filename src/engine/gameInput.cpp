@@ -46,6 +46,7 @@ bool GameInput::wasActionReleased(std::string_view name) const { return system()
 float GameInput::axis(std::string_view name) const { return system().getAxis(name); }
 bool GameInput::loadBindings(const std::string &path) { return system().loadBindings(path); }
 
+InputDevice GameInput::device() const { return system().getDevice(); }
 int GameInput::gamepadCount() const { return system().getGamepadCount(); }
 bool GameInput::isGamepadButtonDown(SDL_GamepadButton button) const { return system().isGamepadButtonDown(button); }
 
@@ -73,3 +74,4 @@ void GameInput::bindToggleKey(SDL_Scancode key, Toggle toggle) { system().bindTo
 bool GameInput::simulateKey(const std::string &keyName, bool down) { return system().simulateKey(keyName, down); }
 void GameInput::simulateMouseButton(MouseButton button, bool down) { system().simulateMouseButton(button, down); }
 void GameInput::simulateMouseMove(float x, float y) { system().simulateMouseMove(x, y); }
+bool GameInput::simulateGamepad(const std::string &name, float value) { return system().simulateGamepad(name, value); }

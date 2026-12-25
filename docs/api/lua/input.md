@@ -232,6 +232,21 @@ Simulates the mouse moving to a position in window pixels (for tests, demos and 
 | `x` | `number` |  |
 | `y` | `number` |  |
 
+### `input.simulateGamepad(name, value)`
+
+Simulates a gamepad's button or axis (for tests, demos and automation; the next frame reads it like a real one). A gamepad counts as connected from the first call on, and a button stays down until it is set to 0.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `name` | `string` | As in a bindings file, without "gamepad:": "south", "start", "dpup", "leftx", "righttrigger" |
+| `value` | `number` (optional) | 0 lets go of a button; an axis goes from -1 to 1. Defaults to 1 |
+
+### `input.device()`
+
+What the player used last, for the prompts of a HUD ("Press E" or "Press A"): a key, the mouse (a click or a movement) or a gamepad (a button, or a stick or trigger past half way).
+
+Returns `"keyboard"|"mouse"|"gamepad"`.
+
 ### `input.bindings(path)`
 
 Loads actions and axes from a JSON file; false if it cannot be read.

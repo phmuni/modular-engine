@@ -74,6 +74,10 @@ public:
   // cannot be read.
   bool loadBindings(const std::string &path);
 
+  // What the player used last: a key, the mouse (a click or a movement) or a gamepad (a button, or a stick or a
+  // trigger past half way), for the prompts of a HUD ("Press E" or "Press A"). The keyboard until something is used.
+  InputDevice device() const;
+
   // Gamepads, connected or not at any time; with several, their buttons and sticks add up
   int gamepadCount() const;
   bool isGamepadButtonDown(SDL_GamepadButton button) const;
@@ -113,6 +117,10 @@ public:
   bool simulateKey(const std::string &keyName, bool down);
   void simulateMouseButton(MouseButton button, bool down);
   void simulateMouseMove(float x, float y);
+  // A button ("south", "start", "dpup"...: 0 lets go of it) or an axis ("leftx", "righttrigger"...: -1 to 1) of a
+  // gamepad, by the names of a bindings file without "gamepad:". A gamepad counts as connected from the first call on.
+  // False for a name that is neither.
+  bool simulateGamepad(const std::string &name, float value);
 
 private:
   InputSystem &system() const;

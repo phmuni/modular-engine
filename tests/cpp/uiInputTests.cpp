@@ -254,8 +254,13 @@ TEST_CASE(input_mouse_capture_and_cursor) {
   CHECK(engine.input().isCursorVisible());
   engine.input().setCursorVisible(false);
   CHECK(!engine.input().isCursorVisible());
-  engine.input().setCursorVisible(true);
-  CHECK(engine.input().isCursorVisible());
+  Engine *game = &engine;
+  steps.step(3, [game] {
+    CHECK(!SDL_CursorVisible()); // ImGui does not bring it back
+    game->input().setCursorVisible(true);
+    CHECK(game->input().isCursorVisible());
+  });
+  steps.step(3, [] { CHECK(SDL_CursorVisible()); });
 }
 
 // Cmd (the Windows key) begins a system shortcut, and the system may keep the release of what was held: macOS's

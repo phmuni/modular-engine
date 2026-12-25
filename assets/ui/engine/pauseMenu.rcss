@@ -16,6 +16,11 @@ body {
 	pointer-events: auto;
 }
 
+/* What the gamepad, the arrows and Tab can reach, moving to the nearest one in the direction pressed. The one that has
+   the focus is lit by the :focus-visible rules at the end, which do not apply to a click. */
+body, button, input { nav: auto; }
+button, input { tab-index: auto; }
+
 .card {
 	width: 340dp;
 	padding: 28dp 32dp 26dp;
@@ -138,9 +143,9 @@ button.step {
 	color: #ffffff;
 }
 /* Not available (the window's size cannot be chosen in fullscreen) */
-.row.disabled { opacity: 0.4; }
+.row.disabled { opacity: 0.4; focus: none; }
 .row.disabled button.step, .row.disabled input { pointer-events: none; }
-button.toggle.disabled { opacity: 0.4; pointer-events: none; }
+button.toggle.disabled { opacity: 0.4; pointer-events: none; focus: none; }
 
 .note {
 	margin: -4dp 0 16dp;
@@ -148,3 +153,8 @@ button.toggle.disabled { opacity: 0.4; pointer-events: none; }
 	font-size: 12dp;
 	color: #a7aab0;
 }
+
+/* --- The focus of the gamepad and the keyboard --------------------------------------------------------------- */
+
+button:focus-visible { transform: scale(1.03); box-shadow: #6db6ff 0 0 0 3dp; }
+input.range:focus-visible sliderbar { box-shadow: #6db6ff 0 0 0 3dp; }

@@ -24,6 +24,10 @@
 // A stack: only the menu opened last takes input. Opening one over another hides the one below; closing the top one
 // shows it again, and closing one below the top closes everything above it.
 //
+// A menu that keeps the input from the game is used with a gamepad too, and the keyboard's arrows and Enter: its style
+// says what can have the focus (docs/ui.md, "Menus with a gamepad or the keyboard"). Start opens and closes the pause
+// menu, unless the game binds that button.
+//
 // The menu's document may be shown at any time (ui.text("final-score", 12) finds its elements by id once the menu was
 // opened the first time). Requests from buttons are queued and handled in update(), outside RmlUi's event dispatch.
 
@@ -118,6 +122,8 @@ public:
   bool blocksInput() const;
   // Whether a menu has the cursor right now (a menu is open with freeCursor)
   bool showsCursor() const;
+  // Whether the menu on top is being used with a gamepad, which needs no cursor
+  bool usesGamepad() const;
   // Whether the mouse is captured again when the menus close (the game asked for a change while one was open)
   void setCursorLockOnClose(bool locked);
   // Closes every open menu, top first (a play session ending)
@@ -129,8 +135,9 @@ public:
   void onClosed(std::function<void(const std::string &)> callback);
   void onAction(std::function<void(const std::string &, const std::string &)> callback);
 
-  // Once per frame, right after the input was read
-  void update(bool escapePressed);
+  // Once per frame, right after the input was read: Escape, the gamepad (see MenuNavigation), and what the documents'
+  // buttons asked for
+  void update();
 
 private:
   friend class Menu;

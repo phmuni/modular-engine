@@ -25,7 +25,9 @@ Bindings can also come from a file, so they change without a build (`input.loadB
 ```
 
 The gamepad itself is readable too: `isGamepadButtonDown`, `wasGamepadButtonPressed`, `gamepadAxis`,
-`gamepadCount`.
+`gamepadCount`. `device()` tells what the player used last, the keyboard, the mouse or a gamepad (`input.device()` in
+Lua), so a HUD can name the right button. Menus are used with a gamepad without any code: see
+[Menus with a gamepad or the keyboard](ui.md#menus-with-a-gamepad-or-the-keyboard).
 
 Also from game code:
 

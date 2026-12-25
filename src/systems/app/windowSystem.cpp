@@ -6,6 +6,7 @@
 #include "foundation/fileCache.h"
 #include "foundation/logger.h"
 #include "gpu/gpu.h"
+#include "imgui/imgui.h"
 #include "rendering/renderer.h"
 #include "rendering/resources/shaderCache.h"
 #include <SDL3/SDL.h>
@@ -109,6 +110,11 @@ void WindowSystem::setCursorVisible(bool visible) {
   if (visible == m_cursorVisible)
     return;
   m_cursorVisible = visible;
+  // ImGui shows the cursor again every frame, unless it is told to leave it alone
+  if (ImGui::GetCurrentContext()) {
+    ImGuiConfigFlags &flags = ImGui::GetIO().ConfigFlags;
+    flags = visible ? flags & ~ImGuiConfigFlags_NoMouseCursorChange : flags | ImGuiConfigFlags_NoMouseCursorChange;
+  }
   if (visible)
     SDL_ShowCursor();
   else

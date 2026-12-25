@@ -114,6 +114,14 @@ Keys by SDL's names ("Space", "Left Shift"), "neg/pos" pairs for axes, "gamepad:
 bool loadBindings(const std::string &path);
 ```
 
+### `device`
+
+What the player used last: a key, the mouse (a click or a movement) or a gamepad (a button, or a stick or a trigger past half way), for the prompts of a HUD ("Press E" or "Press A"). The keyboard until something is used.
+
+```cpp
+InputDevice device() const;
+```
+
 ### `gamepadCount`, `isGamepadButtonDown`, `wasGamepadButtonPressed`, `gamepadAxis`, `setGamepadDeadZone`
 
 Gamepads, connected or not at any time; with several, their buttons and sticks add up
@@ -180,6 +188,14 @@ void simulateMouseButton(MouseButton button, bool down);
 void simulateMouseMove(float x, float y);
 ```
 
+### `simulateGamepad`
+
+A button ("south", "start", "dpup"...: 0 lets go of it) or an axis ("leftx", "righttrigger"...: -1 to 1) of a gamepad, by the names of a bindings file without "gamepad:". A gamepad counts as connected from the first call on. False for a name that is neither.
+
+```cpp
+bool simulateGamepad(const std::string &name, float value);
+```
+
 ## InputBinding
 
 Something an action or an axis reads. Gamepad buttons and axes use SDL's names: SDL_GAMEPAD_BUTTON_SOUTH is the bottom face button (A on Xbox, Cross on PlayStation), SDL_GAMEPAD_AXIS_LEFTX the left stick's x, and so on.
@@ -199,4 +215,8 @@ static InputBinding keys(SDL_Scancode negative, SDL_Scancode positive);
 static InputBinding mouse(MouseButton button);
 static InputBinding gamepad(SDL_GamepadButton button);
 static InputBinding gamepad(SDL_GamepadAxis axis, float scale = 1.0f);
+// From its name in a bindings file ("Space", "A/D", "mouse:left", "gamepad:south", "gamepad:-lefty"), and back;
+// nothing for a name that is none of them
+static std::optional<InputBinding> parse(const std::string &name);
+std::string name() const;
 ```
