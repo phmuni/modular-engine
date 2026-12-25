@@ -202,11 +202,8 @@ bool EngineEditing::renameScene(std::string_view path, std::string_view name, st
       mentions.push_back(EngineConfig::relativePath(file.string()));
       return;
     }
-    const bool project = file.filename() == "project.json"; // its paths may be relative to its own folder
     std::string renamed = sceneFiles::withRenamedFile(text.str(), oldName, newName, [&](const std::string &named) {
-      std::error_code missing; // a path of nothing is not this file
-      return SceneSerializer::sceneKey(named) == key ||
-             (project && fs::equivalent(file.parent_path() / named, oldFile, missing));
+      return SceneSerializer::sceneKey(named) == key;
     });
     if (renamed != text.str())
       edited.emplace_back(file, std::move(renamed));

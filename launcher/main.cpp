@@ -1,6 +1,6 @@
-// The project launcher: creates game projects (Lua, C++ or both) from the engine's templates, builds and plays them,
-// exports them to a folder (an .app bundle on macOS) to give to players, and opens them in VS Code or the file
-// browser. The same as tools/new_game.py, with a window.
+// The project launcher: creates game projects from the engine's templates (in Lua, or with C++ too), adds C++ to one in
+// Lua, builds and plays them, exports them to a folder (an .app bundle on macOS) to give to players, and opens them in
+// VS Code or the file browser. In a window, or from a terminal: --create, --add-cpp, --export and --update.
 //
 // It lives in the engine's bin/launcher; the engine (a checkout, or the prebuilt package of tools/package_engine.py,
 // which has the templates and the Lua runner but no sources) is two folders up. The project list is kept in the
@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -27,6 +28,7 @@
 #include <fstream>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <random>
 #include <regex>
 #include <sstream>
@@ -46,16 +48,9 @@ namespace fs = std::filesystem;
 
 namespace {
 
-enum class ProjectType { Lua, Cpp, Mixed };
-const char *typeName(ProjectType type) {
-  return type == ProjectType::Lua ? "Lua" : type == ProjectType::Cpp ? "C++" : "C++ + Lua";
-}
-const char *typeKey(ProjectType type) {
-  return type == ProjectType::Lua ? "lua" : type == ProjectType::Cpp ? "cpp" : "mixed";
-}
-ProjectType typeFromKey(const std::string &key) {
-  return key == "lua" ? ProjectType::Lua : key == "cpp" ? ProjectType::Cpp : ProjectType::Mixed;
-}
+// A project is written in Lua; one with C++ too has a CMakeLists.txt that builds its src/ (see readProject)
+enum class ProjectType { Lua, Cpp };
+const char *typeName(ProjectType type) { return type == ProjectType::Lua ? "Lua" : "C++ + Lua"; }
 
 #ifdef _WIN32
 const char *kExeSuffix = ".exe";
@@ -132,6 +127,15 @@ struct Toolchain {
 #endif
   }
 
+  // What `problem` looked for and found: only macOS says where a compiler is without running CMake
+  static const char *found() {
+#ifdef __APPLE__
+    return "CMake and a compiler found";
+#else
+    return "CMake found (it looks for the compiler when it builds)";
+#endif
+  }
+
   // Empty when C++ projects can be built; otherwise what is missing and what to install
   std::string problem() const {
     std::string text;
@@ -154,25 +158,36 @@ struct Toolchain {
   }
 };
 
-// A project's name: a Lua project's is in project.json, a C++ one's is the program CMake builds (the folder's name
-// when the project was created)
-std::string readProjectName(const fs::path &folder) {
-  const std::string name = folder.filename().string();
-  if (std::ifstream file{folder / "project.json"}) {
-    try {
-      return nlohmann::json::parse(file).value("name", name);
-    } catch (const std::exception &) {
-      return name;
-    }
-  }
-  if (std::ifstream file{folder / "CMakeLists.txt"}) {
-    const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-    std::smatch match;
-    if (std::regex_search(text, match, std::regex("(?:keep|modular_engine)_add_game\\(\\s*([A-Za-z_][A-Za-z0-9_]*)")))
-      return match[1];
-  }
-  return name;
+// Without throwing, as the list may hold a folder on a drive that is not there or that cannot be read
+bool isThere(const fs::path &path) {
+  std::error_code error;
+  return fs::exists(path, error);
 }
+bool isProject(const fs::path &folder) { return isThere(folder / "project.json"); }
+
+// Whether a program or a folder can have this name: what an export makes, and replaces, is named so
+bool isFileName(const std::string &name) {
+  return !name.empty() && name != "." && name != ".." && name.find_first_of("/\\:*?\"<>|") == std::string::npos;
+}
+
+// The project in a folder: its name is project.json's (the folder's when that cannot be read or name a file, as
+// keep_add_project in the engine's CMakeLists.txt has it too), and CMakeLists.txt is what one with C++ has and one in
+// Lua alone does not. Nothing else keeps the kind, so nothing can disagree with it.
+Project readProject(const fs::path &folder) {
+  Project project{folder.filename().string(), folder,
+                  isThere(folder / "CMakeLists.txt") ? ProjectType::Cpp : ProjectType::Lua};
+  try {
+    std::ifstream file(folder / "project.json");
+    const std::string name = nlohmann::json::parse(file).value("name", project.name);
+    if (isFileName(name))
+      project.name = name;
+  } catch (const std::exception &) {
+  }
+  return project;
+}
+
+// A new project's name is a C++ class's too
+bool validName(const std::string &name) { return std::regex_match(name, std::regex("[A-Za-z_][A-Za-z0-9_]*")); }
 
 // Starts a program without waiting for it
 void launch(const std::string &command) {
@@ -215,14 +230,6 @@ void openInCode(const fs::path &path) {
 #else
   launch("code " + quoted(path));
 #endif
-}
-
-// What kind of project a folder is: project.json alone is Lua; CMake with scripts is both
-ProjectType detectType(const fs::path &folder) {
-  const bool cmake = fs::exists(folder / "CMakeLists.txt");
-  if (!cmake)
-    return ProjectType::Lua;
-  return fs::exists(folder / "assets" / "scripts") ? ProjectType::Mixed : ProjectType::Cpp;
 }
 
 // --- Background tasks: one command at a time, its output into the log ----------------------------------------------
@@ -330,6 +337,8 @@ struct ProjectFiles {
     return engineDir / "bin" / "runner-player" / (std::string("runner-player") + kExeSuffix);
   }
 
+  fs::path templates() const { return engineDir / "templates"; }
+
   // The packaged engine has no sources: its runner is already built, and cannot be
   bool hasSources() const { return fs::exists(engineDir / "CMakeLists.txt"); }
 
@@ -344,105 +353,146 @@ struct ProjectFiles {
             toolchain.command("--build " + quoted(build) + " --target runner-player" + kRelease + parallelJobs())};
   }
 
-  // The template's files into the project (a C++ + Lua project is the C++ template with the mixed one over it),
-  // named after the game, and for a Lua project the runner in bin/. Projects with Lua also get the editor's Lua
-  // settings and API definitions (templates/common/lua), and every project the AI assistants' settings that reach the
-  // open editor (templates/common/all). Throws on failure.
-  //
-  // An empty project is the same with the example game left out: from the example template only what
-  // templates/empty/keep.txt lists is taken (the input bindings, the pause menu, CMake's file), and then
-  // templates/empty/<lua|cpp|mixed> (the minimal scene, the stubbed game code, the README) goes over it.
-  // For Space Aliens or Knight, copies the self-contained Lua game from engine assets/.
+  // A new project's files. Every project is the Lua one: the example game's files (templates/lua, or an example of
+  // examples/assets), or an empty project's (the ones templates/empty/keep.txt lists, with templates/empty/lua over
+  // them), and what all of them get: the Lua API definitions and editor settings (templates/common/lua) and the AI
+  // assistants' settings that reach the open editor (templates/common/all). One with C++ has that side over it
+  // (templates/cpp), the same that addCpp gives a project later; one without has the runner in bin/. Throws on failure.
   void create(const Project &project, bool empty = false, ExampleGame example = ExampleGame::Coins) const {
-    if (!empty && example != ExampleGame::Coins) {
-      createExampleFromAssets(project, example);
-      return;
-    }
-    const std::string base = project.type == ProjectType::Lua ? "lua" : "cpp";
     if (empty) {
-      copyTemplate(base, project.path, readKeepList());
-      copyTemplate("empty/" + base, project.path);
-      if (project.type == ProjectType::Mixed) {
-        copyTemplate("empty/mixed", project.path);
-        copyTemplate("mixed", project.path, {"AGENTS.md"}); // the instructions for AI assistants of C++ + Lua
-      }
+      copyTemplate("lua", project.path, readKeepList());
+      copyTemplate("empty/lua", project.path);
+    } else if (example == ExampleGame::Coins) {
+      copyTemplate("lua", project.path);
     } else {
-      copyTemplate(base, project.path);
-      if (project.type == ProjectType::Mixed)
-        copyTemplate("mixed", project.path);
+      copyExampleGame(project, example);
     }
-    if (project.type != ProjectType::Cpp)
-      copyTemplate("common/lua", project.path);
-    copyTemplate("common/all", project.path); // how AI assistants reach the open editor (its MCP server)
+    copyTemplate("common/lua", project.path);
+    copyTemplate("common/all", project.path);
     assignMcpPort(project.path);
-    fillPlaceholders(project.path, project.name);
-    if (project.type == ProjectType::Lua)
+    if (project.compiled()) {
+      if (!empty && example == ExampleGame::Coins) {
+        copyTemplate("cpp", project.path);
+      } else {
+        copyTemplate("cpp", project.path, {".gitignore", "AGENTS.md", "CMakeLists.txt"});
+        copyTemplate("empty/cpp", project.path, empty ? std::vector<std::string>{} : std::vector<std::string>{"src"});
+      }
+    }
+    for (const auto &entry : fs::recursive_directory_iterator(project.path))
+      if (entry.is_regular_file())
+        fillPlaceholders(entry.path(), project.name);
+    if (!project.compiled())
       installRunner(project);
   }
 
-  void copyAssetEntry(const fs::path &srcRel, const fs::path &dstRel, const fs::path &into,
-                      bool skipProjectJson = false) const {
-    const fs::path source = engineDir / "examples" / "assets" / srcRel;
+  // --- C++ for a project that has none ---
+
+  // Why C++ cannot be added to it; empty when it can
+  static std::string cppObstacle(const Project &project) {
+    if (isThere(project.path / "CMakeLists.txt"))
+      return project.name + " has C++ already (a CMakeLists.txt)";
+    if (!validName(project.name))
+      return "The name in project.json names a C++ class: letters, digits and _ only, not \"" + project.name + "\"";
+    if (isThere(project.path / "src"))
+      return (project.path / "src").string() + " is in the way: C++ code goes there";
+    return "";
+  }
+
+  // The C++ side of an empty project, into one written in Lua, whose scripts, scenes, assets and project.json stay as
+  // they are. Returns what is left for the developer to do, if anything. Throws on failure.
+  std::string addCpp(Project &project) const {
+    if (const std::string obstacle = cppObstacle(project); !obstacle.empty())
+      throw std::runtime_error(obstacle);
+    const fs::path agents = project.path / "AGENTS.md", ignore = project.path / ".gitignore";
+    const std::optional<std::string> oldAgents = textIfThere(agents), oldIgnore = textIfThere(ignore);
+    std::string note;
+    try {
+      // The instructions for AI assistants say how the game is built: the new ones, unless these are the developer's
+      if (!oldAgents || withoutReturns(*oldAgents) ==
+                            withoutReturns(filled(readText(templates() / "lua" / "AGENTS.md"), project.name))) {
+        copyTemplate("cpp", project.path, {"AGENTS.md"});
+        fillPlaceholders(agents, project.name);
+      } else {
+        note = "AGENTS.md is not the one this engine makes, so it was kept: it may still say that nothing is compiled. "
+               "The one for C++ is " +
+               (templates() / "cpp" / "AGENTS.md").string() + "\n";
+      }
+
+      std::string ignored = oldIgnore.value_or("");
+      std::istringstream wanted(withoutReturns(readText(templates() / "cpp" / ".gitignore")));
+      for (std::string line; std::getline(wanted, line);)
+        if (("\n" + withoutReturns(ignored) + "\n").find("\n" + line + "\n") == std::string::npos)
+          ignored += (ignored.empty() || ignored.back() == '\n' ? "" : "\n") + line + "\n";
+      writeText(ignore, ignored);
+
+      copyTemplate("empty/cpp", project.path, {"src"});
+      for (const auto &entry : fs::recursive_directory_iterator(project.path / "src"))
+        if (entry.is_regular_file())
+          fillPlaceholders(entry.path(), project.name);
+      copyTemplate("cpp", project.path, {"CMakeLists.txt"});
+      fillPlaceholders(project.path / "CMakeLists.txt", project.name);
+
+      // The build puts the game where the runner is. Windows does not let go of a program that is running.
+      std::error_code busy;
+      fs::remove(project.executable(), busy);
+      if (busy)
+        throw std::runtime_error(project.executable().string() + " is in use: close the game and try again");
+    } catch (const std::exception &) {
+      // The Lua project it was: src/ and CMakeLists.txt were not there (cppObstacle)
+      std::error_code ignoredError;
+      fs::remove_all(project.path / "src", ignoredError);
+      fs::remove(project.path / "CMakeLists.txt", ignoredError);
+      putBack(agents, oldAgents);
+      putBack(ignore, oldIgnore);
+      throw;
+    }
+    project.type = ProjectType::Cpp;
+    return note;
+  }
+
+  // A file or folder of examples/assets, at the same path in `assets`
+  void copyAsset(const std::string &name, const fs::path &assets) const {
+    const fs::path source = engineDir / "examples" / "assets" / name;
     if (!fs::exists(source))
       throw std::runtime_error("missing example asset: " + source.string());
-    const fs::path target = into / "assets" / dstRel;
     if (fs::is_regular_file(source)) {
-      fs::create_directories(target.parent_path());
-      fs::copy_file(source, target, fs::copy_options::overwrite_existing);
+      fs::create_directories((assets / name).parent_path());
+      fs::copy_file(source, assets / name, fs::copy_options::overwrite_existing);
       return;
     }
     for (const auto &entry : fs::recursive_directory_iterator(source)) {
-      if (!entry.is_regular_file())
+      if (!entry.is_regular_file() || entry.path().filename() == ".DS_Store")
         continue;
-      const std::string fname = entry.path().filename().string();
-      if (fname == ".DS_Store" || (skipProjectJson && fname == "project.json"))
-        continue;
-      const fs::path rel = fs::relative(entry.path(), source);
-      fs::create_directories((target / rel).parent_path());
-      fs::copy_file(entry.path(), target / rel, fs::copy_options::overwrite_existing);
+      const fs::path target = assets / name / fs::relative(entry.path(), source);
+      fs::create_directories(target.parent_path());
+      fs::copy_file(entry.path(), target, fs::copy_options::overwrite_existing);
     }
   }
 
-  void createExampleFromAssets(const Project &project, ExampleGame example) const {
-    fs::create_directories(project.path / "assets");
+  // A game of examples/assets/games, with the models and sounds it uses, under its own paths
+  void copyExampleGame(const Project &project, ExampleGame example) const {
     copyTemplate("lua", project.path, {".gitignore", "AGENTS.md", "CLAUDE.md"});
-    copyTemplate("common/lua", project.path);
-    copyTemplate("common/all", project.path); // how AI assistants reach the open editor (its MCP server)
-    assignMcpPort(project.path);
-    fillPlaceholdersIn(project.path / "AGENTS.md",
-                       project.name); // only there: the game's own files are kept as they are
-
+    std::vector<std::string> assets;
     if (example == ExampleGame::Aliens) {
-      copyAssetEntry("games/aliens", "games/aliens", project.path);
-      copyAssetEntry("models/alien", "models/alien", project.path);
-      copyAssetEntry("models/spaceship", "models/spaceship", project.path);
-      copyAssetEntry("textures/skybox/space.png", "textures/skybox/space.png", project.path);
-      for (const char *snd : {"laser.wav", "enemy_shot.wav", "explosion.wav", "player_hit.wav", "music.wav",
-                              "ui_click.wav", "ui_hover.wav"})
-        copyAssetEntry(fs::path("sounds") / snd, fs::path("sounds") / snd, project.path);
-      std::ofstream out(project.path / "project.json");
-      out << "{\n"
-          << "  \"name\": \"" << project.name << "\",\n"
-          << "  \"scene\": \"games/aliens/scene.json\",\n"
-          << "  \"script\": \"games/aliens/scripts/game.lua\",\n"
-          << "  \"input\": \"games/aliens/input.json\"\n"
-          << "}\n";
-    } else if (example == ExampleGame::Knight) {
-      copyAssetEntry("games/knight", "games/knight", project.path, true);
-      copyAssetEntry("models/knight", "models/knight", project.path);
-      std::ofstream out(project.path / "project.json");
-      out << "{\n"
-          << "  \"name\": \"" << project.name << "\",\n"
-          << "  \"game\": \"games/knight/game.json\",\n"
-          << "  \"scene\": \"games/knight/scenes/character.json\"\n"
-          << "}\n";
+      assets = {"games/aliens", "models/alien", "models/spaceship", "textures/skybox/space.png"};
+      for (const char *sound : {"laser", "enemy_shot", "explosion", "player_hit", "music", "ui_click", "ui_hover"})
+        assets.push_back(std::string("sounds/") + sound + ".wav");
+    } else {
+      assets = {"games/knight", "models/knight"};
     }
-    installRunner(project);
+    for (const std::string &asset : assets)
+      copyAsset(asset, project.path / "assets");
+    // Its project.json is the project's, under the new name
+    const fs::path file = project.path / "assets" / assets.front() / "project.json";
+    nlohmann::ordered_json json = nlohmann::ordered_json::parse(readText(file));
+    json["name"] = project.name;
+    writeText(project.path / "project.json", json.dump(2) + "\n");
+    fs::remove(file);
   }
 
   // The paths templates/empty/keep.txt lists (one per line; # starts a comment)
   std::vector<std::string> readKeepList() const {
-    const fs::path path = engineDir / "templates" / "empty" / "keep.txt";
+    const fs::path path = templates() / "empty" / "keep.txt";
     std::ifstream file(path);
     if (!file)
       throw std::runtime_error("no empty-project list at " + path.string());
@@ -458,7 +508,7 @@ struct ProjectFiles {
 
   // The files of templates/<name> into `into`; with `only`, just those paths (a folder's name takes what is in it)
   void copyTemplate(const std::string &name, const fs::path &into, const std::vector<std::string> &only = {}) const {
-    const fs::path source = engineDir / "templates" / name;
+    const fs::path source = templates() / name;
     if (!fs::exists(source))
       throw std::runtime_error("no template at " + source.string());
     const auto wanted = [&only](const fs::path &relative) {
@@ -484,22 +534,54 @@ struct ProjectFiles {
     }
   }
 
-  void fillPlaceholders(const fs::path &folder, const std::string &name) const {
+  static std::string readText(const fs::path &file) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in)
+      throw std::runtime_error("cannot read " + file.string());
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  }
+
+  static std::optional<std::string> textIfThere(const fs::path &file) {
+    return isThere(file) ? std::optional<std::string>(readText(file)) : std::nullopt;
+  }
+
+  // A file as textIfThere found it; one that cannot be written was not changed either
+  static void putBack(const fs::path &file, const std::optional<std::string> &text) {
+    std::error_code error;
+    if (!text)
+      fs::remove(file, error);
+    else
+      std::ofstream(file, std::ios::binary) << *text;
+  }
+
+  static std::string withoutReturns(std::string text) {
+    text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
+    return text;
+  }
+
+  static void writeText(const fs::path &file, const std::string &text) {
+    std::ofstream out(file, std::ios::binary);
+    out << text;
+    if (!out.flush())
+      throw std::runtime_error("cannot write " + file.string());
+  }
+
+  // A template's text for a project
+  std::string filled(std::string text, const std::string &name) const {
+    replaceAll(text, "MyGame", name);
+    // With no engine sources here (the package), an empty directory makes the project download the engine
+    replaceAll(text, "@ENGINE_DIR@", hasSources() ? engineDir.generic_string() : "");
+    return text;
+  }
+
+  // The same, in a file copied from a template (one that is not text is left alone)
+  void fillPlaceholders(const fs::path &file, const std::string &name) const {
     const std::vector<std::string> textFiles = {".txt", ".cpp", ".h", ".md", ".json", ".lua", ".rml", ".rcss"};
-    for (const auto &entry : fs::recursive_directory_iterator(folder)) {
-      if (!entry.is_regular_file() ||
-          std::find(textFiles.begin(), textFiles.end(), entry.path().extension().string()) == textFiles.end())
-        continue;
-      std::ifstream in(entry.path(), std::ios::binary);
-      std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-      in.close();
-      const std::string original = text;
-      replaceAll(text, "MyGame", name);
-      // With no engine sources here (the package), an empty directory makes the project download the engine
-      replaceAll(text, "@ENGINE_DIR@", hasSources() ? engineDir.generic_string() : "");
-      if (text != original)
-        std::ofstream(entry.path(), std::ios::binary) << text;
-    }
+    if (std::find(textFiles.begin(), textFiles.end(), file.extension().string()) == textFiles.end())
+      return;
+    const std::string text = readText(file);
+    if (const std::string result = filled(text, name); result != text)
+      writeText(file, result);
   }
 
   // The project's own port for the editor's MCP server, written into the AI assistants' settings
@@ -522,16 +604,6 @@ struct ProjectFiles {
     }
   }
 
-  void fillPlaceholdersIn(const fs::path &file, const std::string &name) const {
-    std::ifstream in(file, std::ios::binary);
-    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    in.close();
-    const std::string original = text;
-    replaceAll(text, "MyGame", name);
-    if (text != original)
-      std::ofstream(file, std::ios::binary) << text;
-  }
-
   static void replaceAll(std::string &text, const std::string &from, const std::string &to) {
     for (size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + to.size()))
       text.replace(at, from.size(), to);
@@ -551,22 +623,15 @@ struct ProjectFiles {
     if (!project.compiled() || !hasSources())
       return;
     const fs::path file = project.path / "CMakeLists.txt";
-    std::ifstream in(file, std::ios::binary);
-    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    in.close();
+    const std::string text = readText(file);
+    const std::regex line("set\\(\\s*KEEP_DIR\\s+\"[^\"]*\"");
     std::smatch match;
-    if (!std::regex_search(text, match, engineDirLine()))
+    if (!std::regex_search(text, match, line))
       throw std::runtime_error(file.string() + " has no set(KEEP_DIR \"...\") line saying where the engine is");
-    std::string updated = match.prefix().str() + "set(" + match[1].str() + " \"" + engineDir.generic_string() + "\"" +
-                          match.suffix().str();
-    // Its name from before the engine was Keep, which this one does not have
-    replaceAll(updated, "modular_engine_add_game(", "keep_add_game(");
-    if (updated == text)
-      return;
-    std::ofstream out(file, std::ios::binary);
-    out << updated;
-    if (!out.flush())
-      throw std::runtime_error("cannot write " + file.string());
+    const std::string updated =
+        match.prefix().str() + "set(KEEP_DIR \"" + engineDir.generic_string() + "\"" + match.suffix().str();
+    if (updated != text)
+      writeText(file, updated);
   }
 
   // Lua: the runner, from the sources when there are any and a compiler; the one already built otherwise. C++: the
@@ -575,14 +640,8 @@ struct ProjectFiles {
     if (!project.compiled())
       return hasSources() && toolchain.problem().empty() ? buildRunnerCommands(toolchain) : std::vector<std::string>{};
     const fs::path build = project.path / "build";
-    std::string engine; // the build folder remembers where the engine was, over what CMakeLists.txt says
-    if (hasSources()) {
-      std::ifstream in(project.path / "CMakeLists.txt");
-      const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-      std::smatch match;
-      if (std::regex_search(text, match, engineDirLine()))
-        engine = " -D" + match[1].str() + "=\"" + engineDir.generic_string() + "\"";
-    }
+    // The build folder remembers where the engine was, over what CMakeLists.txt says
+    const std::string engine = hasSources() ? " -DKEEP_DIR=\"" + engineDir.generic_string() + "\"" : "";
     return {toolchain.command("-S " + quoted(project.path) + " -B " + quoted(build) + engine),
             toolchain.command("--build " + quoted(build) + kRelease + parallelJobs())};
   }
@@ -601,12 +660,10 @@ struct ProjectFiles {
         throw std::runtime_error("this engine has no Lua runner (" + runner().string() + ")");
       installRunner(project);
     }
-    if (project.type != ProjectType::Cpp) {
-      copyTemplate("common/lua", project.path, {"types"});
-      for (const char *name : {".luarc.json", ".vscode/extensions.json"})
-        if (!fs::exists(project.path / name))
-          copyTemplate("common/lua", project.path, {name});
-    }
+    copyTemplate("common/lua", project.path, {"types"});
+    for (const char *name : {".luarc.json", ".vscode/extensions.json"})
+      if (!fs::exists(project.path / name))
+        copyTemplate("common/lua", project.path, {name});
     // All of them or none: they share the project's port
     const std::vector<std::string> assistants = {".mcp.json", ".vscode/mcp.json", ".cursor/mcp.json"};
     if (std::none_of(assistants.begin(), assistants.end(),
@@ -615,9 +672,6 @@ struct ProjectFiles {
       assignMcpPort(project.path);
     }
   }
-
-  // Where a project's CMakeLists.txt says the engine is; the variable had another name before the engine was Keep
-  static std::regex engineDirLine() { return std::regex("set\\(\\s*(KEEP_DIR|MODULAR_ENGINE_DIR)\\s+\"[^\"]*\""); }
 
   void installRunner(const Project &project) const {
     const fs::path bin = project.path / "bin";
@@ -654,66 +708,92 @@ struct ProjectFiles {
 };
 
 // --- Exporting: the files a player needs, and nothing else -----------------------------------------------------------
-// An exported game is for players: built without the developer's tools (the editor, the debug keys but F5 and F12, the
-// command line options; see src/foundation/developerTools.h), and on Windows with no console window.
+// An exported game is for players: built without the developer's tools (the editor, the engine's keys, the command line
+// options, the log; see src/foundation/developerTools.h) or the names and paths of its source, and on Windows with no
+// console window.
 
 struct Exporter {
   static fs::path releaseDir(const Project &project) { return project.path / "build-release"; }
 
+  // What an export makes in outputDir, and replaces: <name>.app on macOS, a <name> folder elsewhere
+  static fs::path resultIn(const Project &project, const fs::path &outputDir) {
+#ifdef __APPLE__
+    return outputDir / (project.name + ".app");
+#else
+    return outputDir / project.name;
+#endif
+  }
+
+  // Why the project cannot be exported there, "" when it can: the export replaces a folder, which must be neither the
+  // project (~/Games/Dodge exported to ~/Games, outside macOS), nor in the assets it copies, nor any but an earlier
+  // export
+  static std::string obstacle(const Project &project, const fs::path &outputDir) {
+    std::error_code error;
+    const fs::path result = fs::weakly_canonical(resultIn(project, outputDir), error);
+    const fs::path source = fs::weakly_canonical(project.path, error);
+    auto holds = [](const fs::path &folder, const fs::path &path) {
+      return std::mismatch(folder.begin(), folder.end(), path.begin(), path.end()).first == folder.end();
+    };
+    if (error || holds(result, source) || holds(source / "assets", result))
+      return "Exporting to " + outputDir.string() + " would write over the project: choose another folder";
+    if (!isThere(result) || (fs::is_directory(result, error) && fs::is_empty(result, error)))
+      return "";
+#ifdef __APPLE__
+    const fs::path file = result / "Contents" / "project.json";
+#else
+    const fs::path file = result / "project.json";
+#endif
+    std::ifstream stream(file);
+    const nlohmann::json json = nlohmann::json::parse(stream, nullptr, false);
+    const auto tools = json.is_object() ? json.find("developerTools") : json.end();
+    if (json.is_object() && tools != json.end() && *tools == false && !isThere(result / "src"))
+      return "";
+    return result.string() + " is there and is not a game exported before: move it, or choose another folder";
+  }
+
   // A C++ project is built in Release in its own build folder and its own output folder, so the build/ and bin/ the
-  // developer plays from stay as they are; a Lua project has nothing to build, but the engine's player runner when a
-  // checkout has not built it yet
+  // developer plays from stay as they are; a Lua project has nothing to build, but in a checkout the engine's player
+  // runner is brought up to date
   static std::vector<std::string> buildCommands(const Project &project, const Toolchain &toolchain,
                                                 const ProjectFiles &files) {
     if (!project.compiled())
-      return !fs::exists(files.playerRunner()) && files.hasSources() && toolchain.problem().empty()
-                 ? files.buildPlayerRunnerCommands(toolchain)
-                 : std::vector<std::string>{};
+      return files.hasSources() && toolchain.problem().empty() ? files.buildPlayerRunnerCommands(toolchain)
+                                                               : std::vector<std::string>{};
+    // Its bin/ is made again, so nothing of an earlier build is exported (the program under the game's old name)
     const fs::path build = releaseDir(project);
-    return {toolchain.command("-S " + quoted(project.path) + " -B " + quoted(build) +
+    return {toolchain.command("-E rm -rf " + quoted(build / "bin")),
+            toolchain.command("-S " + quoted(project.path) + " -B " + quoted(build) +
                               " -DCMAKE_BUILD_TYPE=Release -DKEEP_DEVELOPER_TOOLS=OFF" +
                               " -DKEEP_GAME_OUTPUT_DIR=" + quoted(build / "bin")),
             toolchain.command("--build " + quoted(build) + kRelease + parallelJobs())};
   }
 
-  // The runner a Lua game is exported with: the player one; the developer's if the engine has no player one (its
-  // project.json still turns the tools off), saying so in `warning`
-  static fs::path runnerFor(const ProjectFiles &files, std::string &warning) {
-    if (fs::exists(files.playerRunner()))
-      return files.playerRunner();
-    warning = files.playerRunner().string() +
-              " is not there: exported with the developer's runner, whose tools a "
-              "player can turn back on in project.json (build the runner-player target)";
-    return files.runner();
-  }
-
   // The game from the built program, SDL, the engine's assets and the project's assets into outputDir; returns what
-  // was made: <name>.app on macOS, a <name> folder elsewhere. A Lua project takes the engine's `runner` (its folder),
-  // as the one copied into its bin/ when it was made may be older; the one in bin/ when the engine has none. Throws on
-  // failure.
-  static fs::path assemble(const Project &project, const fs::path &outputDir, const fs::path &runner) {
-    const bool newRunner = !project.compiled() && fs::exists(runner);
-    const fs::path built = project.compiled() ? releaseDir(project) / "bin"
-                           : newRunner        ? runner.parent_path()
-                                              : project.path / "bin";
-    const fs::path builtProgram = newRunner ? runner : built / (project.name + kExeSuffix);
+  // was made: <name>.app on macOS, a <name> folder elsewhere. A Lua project takes the engine's `playerRunner` (its
+  // folder), never the one in its own bin/, which has the developer's tools. Throws on failure.
+  static fs::path assemble(const Project &project, const fs::path &outputDir, const fs::path &playerRunner) {
+    const fs::path builtProgram =
+        project.compiled() ? releaseDir(project) / "bin" / (project.name + kExeSuffix) : playerRunner;
+    const fs::path built = builtProgram.parent_path();
     if (!fs::exists(builtProgram))
-      throw std::runtime_error(builtProgram.string() + " is not there (build it first)");
+      throw std::runtime_error(builtProgram.string() + " is not there (build " +
+                               (project.compiled() ? "it" : "the engine's runner-player target") + " first)");
     if (!fs::exists(project.path / "assets"))
       throw std::runtime_error(project.path.string() + " has no assets folder");
-    if (!project.compiled() && !fs::exists(project.path / "project.json"))
+    if (!isProject(project.path))
       throw std::runtime_error(project.path.string() + " has no project.json");
+    if (const std::string problem = obstacle(project, outputDir); !problem.empty())
+      throw std::runtime_error(problem);
 
-      // The program looks for ../assets and ../project.json from its base folder, which is its own folder, except in a
-      // macOS app bundle, where SDL makes it Contents/Resources: there engine-assets and Vulkan (vulkan/) go with it,
-      // and the program and SDL's library stay in Contents/MacOS
+    // The program looks for ../assets and ../project.json from its base folder, which is its own folder, except in a
+    // macOS app bundle, where SDL makes it Contents/Resources: there engine-assets and Vulkan (vulkan/) go with it,
+    // and the program and SDL's library stay in Contents/MacOS
+    const fs::path result = resultIn(project, outputDir);
 #ifdef __APPLE__
-    const fs::path result = outputDir / (project.name + ".app");
     const fs::path root = result / "Contents";
     const fs::path program = root / "MacOS";
     const fs::path baseFolder = root / "Resources";
 #else
-    const fs::path result = outputDir / project.name;
     const fs::path root = result;
     const fs::path program = root / "bin";
     const fs::path baseFolder = program;
@@ -726,11 +806,12 @@ struct Exporter {
       // What a run leaves behind: the texture and mesh caches, saved settings, screenshots, logs
       const std::string extension = relative.extension().string();
       return relative.begin()->string() == "cache" || extension == ".ini" || extension == ".bmp" ||
-             extension == ".log" || extension == ".pdb" || extension == ".ilk";
+             extension == ".log" || extension == ".pdb" || extension == ".ilk" || extension == ".lib" ||
+             extension == ".exp";
     });
     const fs::path exported = program / (project.name + kExeSuffix);
-    if (newRunner)
-      fs::rename(program / runner.filename(), exported);
+    if (!project.compiled())
+      fs::rename(program / playerRunner.filename(), exported);
 #ifdef _WIN32
     if (!makeWindowProgram(exported))
       std::fprintf(stderr, "launcher: %s still opens a console window (its header could not be changed)\n",
@@ -742,8 +823,7 @@ struct Exporter {
         fs::rename(program / folder, baseFolder / folder);
     }
     copyTree(project.path / "assets", root / "assets", [](const fs::path &) { return false; });
-    if (!project.compiled())
-      writeProjectForPlayers(project.path / "project.json", root / "project.json");
+    writeProjectForPlayers(project.name, project.path / "project.json", root / "project.json");
 #ifdef __APPLE__
     writeInfoPlist(project, root / "Info.plist");
     // The game's own icon (assets/brand/icon.icns), or the engine's
@@ -762,7 +842,8 @@ struct Exporter {
     fs::create_directories(to);
     for (auto it = fs::recursive_directory_iterator(from); it != fs::recursive_directory_iterator(); ++it) {
       const fs::path relative = fs::relative(it->path(), from);
-      if (it->path().filename() == ".DS_Store" || skip(relative)) {
+      // Hidden files are of the system and of tools (.DS_Store, .git, .vscode), and a .tmp is a write cut short
+      if (it->path().filename().string()[0] == '.' || it->path().extension() == ".tmp" || skip(relative)) {
         if (it->is_directory() && !it->is_symlink())
           it.disable_recursion_pending();
         continue;
@@ -777,8 +858,9 @@ struct Exporter {
     }
   }
 
-  // project.json with "developerTools": false, which the Lua runner reads
-  static void writeProjectForPlayers(const fs::path &from, const fs::path &to) {
+  // project.json with "developerTools": false, and the name the export has: the folder's when the file's cannot name
+  // one, as the saves go in a folder of that name too
+  static void writeProjectForPlayers(const std::string &name, const fs::path &from, const fs::path &to) {
     nlohmann::json json;
     try {
       std::ifstream file(from);
@@ -789,6 +871,7 @@ struct Exporter {
     if (!json.is_object())
       throw std::runtime_error(from.string() + " is not a JSON object");
     json["developerTools"] = false;
+    json["name"] = name;
     std::ofstream(to) << json.dump(2) << "\n";
   }
 
@@ -829,48 +912,113 @@ struct Exporter {
     return static_cast<bool>(file);
   }
 
+  static std::string xmlEscaped(const std::string &text) {
+    std::string escaped;
+    for (const char character : text) {
+      if (character == '&')
+        escaped += "&amp;";
+      else if (character == '<')
+        escaped += "&lt;";
+      else if (character == '>')
+        escaped += "&gt;";
+      else
+        escaped += character;
+    }
+    return escaped;
+  }
+
   static void writeInfoPlist(const Project &project, const fs::path &path) {
+    const std::string name = xmlEscaped(project.name);
+    std::string identifier = project.name; // letters, digits, hyphens and dots are all it may have
+    for (char &character : identifier)
+      if (!std::isalnum(static_cast<unsigned char>(character)) && character != '.')
+        character = '-';
     std::ofstream(path) << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                            "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
                            "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
                            "<plist version=\"1.0\">\n<dict>\n"
                            "  <key>CFBundleExecutable</key><string>"
-                        << project.name
+                        << name
                         << "</string>\n"
                            "  <key>CFBundleIdentifier</key><string>com.keep."
-                        << project.name
+                        << identifier
                         << "</string>\n"
                            "  <key>CFBundleName</key><string>"
-                        << project.name
+                        << name
                         << "</string>\n"
                            "  <key>CFBundlePackageType</key><string>APPL</string>\n"
                            "  <key>CFBundleIconFile</key><string>icon</string>\n"
+                           "  <key>CFBundleShortVersionString</key><string>1.0</string>\n"
+                           "  <key>CFBundleVersion</key><string>1</string>\n"
+                           "  <key>LSMinimumSystemVersion</key><string>26.0</string>\n"
                            "  <key>NSHighResolutionCapable</key><true/>\n"
                            "</dict>\n</plist>\n";
   }
 };
 
-// The project list the window shows, outside of it (--create adds to it too)
-fs::path listFile() {
-  const std::string preferences = EngineName::preferencesFolder("launcher");
-  return fs::path(preferences.empty() ? "." : preferences) / "projects.json";
-}
+// The projects the launcher knows: where they are, and nothing that their own files say (see readProject). The window
+// shows it, and --create adds to it too.
+struct ProjectList {
+  std::string location; // where New project puts them
+  std::vector<Project> projects;
 
-bool validName(const std::string &name) { return std::regex_match(name, std::regex("[A-Za-z_][A-Za-z0-9_]*")); }
+  static fs::path file() {
+    const std::string preferences = EngineName::preferencesFolder("launcher");
+    return fs::path(preferences.empty() ? "." : preferences) / "projects.json";
+  }
+
+  static ProjectList load() {
+    ProjectList list;
+    const char *home = SDL_GetUserFolder(SDL_FOLDER_HOME);
+    list.location = (fs::path(home ? home : ".") / "Games").string();
+    try {
+      std::ifstream in(file());
+      const nlohmann::json json = nlohmann::json::parse(in);
+      list.location = json.value("location", list.location);
+      for (const auto &entry : json.value("projects", nlohmann::json::array()))
+        if (entry.is_object() && entry.contains("path") && entry["path"].is_string() && entry["path"] != "")
+          list.projects.push_back(readProject(entry["path"].get<std::string>()));
+    } catch (const std::exception &) { // none yet
+    }
+    return list;
+  }
+
+  void save() const {
+    nlohmann::json json = {{"location", location}, {"projects", nlohmann::json::array()}};
+    for (const Project &project : projects)
+      json["projects"].push_back({{"path", project.path.string()}});
+    std::ofstream(file()) << json.dump(2);
+  }
+
+  // What the projects' files say now: they change outside of the launcher too
+  void refresh() {
+    for (Project &project : projects)
+      project = readProject(project.path);
+  }
+
+  // On top of the list, once
+  void add(const Project &project) {
+    projects.erase(
+        std::remove_if(projects.begin(), projects.end(), [&](const Project &p) { return p.path == project.path; }),
+        projects.end());
+    projects.insert(projects.begin(), project);
+    save();
+  }
+};
 
 // --- The launcher ----------------------------------------------------------------------------------------------------
 
 class Launcher {
 public:
   Launcher(SDL_Window *window, fs::path engineDir)
-      : m_window(window), m_engineDir(engineDir), m_files{std::move(engineDir)} {
-    m_listFile = listFile();
-    m_location = defaultLocation();
-    load();
-  }
+      : m_window(window), m_engineDir(engineDir), m_files{std::move(engineDir)}, m_list(ProjectList::load()) {}
 
   void frame() {
     m_tasks.poll();
+    if (const uint64_t now = SDL_GetTicks(); now >= m_refreshAt) {
+      m_list.refresh();
+      m_refreshAt = now + 1000;
+    }
     pickedFolder();
 
     const ImGuiIO &io = ImGui::GetIO();
@@ -907,14 +1055,15 @@ public:
     ImGui::End();
 
     newProjectDialog();
+    addCppDialog();
   }
 
 private:
   SDL_Window *m_window;
   fs::path m_engineDir;
   ProjectFiles m_files;
-  fs::path m_listFile;
-  std::vector<Project> m_projects;
+  ProjectList m_list;
+  uint64_t m_refreshAt = 0; // when to read the projects' files again
   Tasks m_tasks;
   std::string m_message;
   bool m_messageIsError = false;
@@ -922,10 +1071,15 @@ private:
   // New project dialog
   bool m_newOpen = false;
   std::string m_newName = "MyGame";
-  std::string m_location;
-  int m_newType = 0;
+  int m_newType = 0;    // a ProjectType
   int m_newContent = 0; // 0: an example game, 1: an empty project
-  int m_newExample = 0; // 0: Coin collector, 1: Space Aliens (Lua), 2: Knight (Lua)
+  int m_newExample = 0; // an ExampleGame
+
+  // Add C++ dialog: the project it is for, and what was found when it opened
+  bool m_addCppOpen = false;
+  Project m_addCpp;
+  std::string m_addCppObstacle;
+  std::string m_addCppMissing;
 
   // The system's folder picker answers on its own time (and maybe thread)
   enum class PickPurpose { Location, AddExisting, ExportTo };
@@ -940,76 +1094,38 @@ private:
     m_messageIsError = error;
   }
 
-  static std::string defaultLocation() {
-    const char *home = SDL_GetUserFolder(SDL_FOLDER_HOME);
-    return (fs::path(home ? home : ".") / "Games").string();
-  }
-
   // --- The list ---------------------------------------------------------------------------------------------------
-
-  void load() {
-    std::ifstream file(m_listFile);
-    if (!file)
-      return;
-    try {
-      const nlohmann::json list = nlohmann::json::parse(file);
-      for (const auto &entry : list.value("projects", nlohmann::json::array()))
-        m_projects.push_back(
-            {entry.value("name", ""), fs::path(entry.value("path", "")), typeFromKey(entry.value("type", "lua"))});
-      m_location = list.value("location", m_location);
-    } catch (const std::exception &) {
-    }
-  }
-
-  void save() {
-    nlohmann::json list = {{"location", m_location}, {"projects", nlohmann::json::array()}};
-    for (const Project &project : m_projects) {
-      nlohmann::json entry = nlohmann::json::object();
-      entry["name"] = project.name;
-      entry["path"] = project.path.string();
-      entry["type"] = typeKey(project.type);
-      list["projects"].push_back(entry);
-    }
-    std::ofstream(m_listFile) << list.dump(2);
-  }
-
-  void add(Project project) {
-    m_projects.erase(
-        std::remove_if(m_projects.begin(), m_projects.end(), [&](const Project &p) { return p.path == project.path; }),
-        m_projects.end());
-    m_projects.insert(m_projects.begin(), std::move(project));
-    save();
-  }
 
   void projectTable() {
     const float logHeight = 220.0f;
     ImGui::BeginChild("Projects", ImVec2(0, -logHeight));
-    if (m_projects.empty())
+    if (m_list.projects.empty())
       ImGui::TextDisabled("No projects yet: New project creates one.");
     if (ImGui::BeginTable("projects", 4,
                           ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp)) {
       ImGui::TableSetupColumn("Project", ImGuiTableColumnFlags_WidthStretch, 1.0f);
       ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 80.0f);
       ImGui::TableSetupColumn("Folder", ImGuiTableColumnFlags_WidthStretch, 2.0f);
-      ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 570.0f);
+      ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 340.0f);
       ImGui::TableHeadersRow();
       int remove = -1;
-      for (size_t i = 0; i < m_projects.size(); ++i) {
-        Project &project = m_projects[i];
+      for (size_t i = 0; i < m_list.projects.size(); ++i) {
+        const Project &project = m_list.projects[i];
         ImGui::PushID(static_cast<int>(i));
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
-        const bool exists = fs::exists(project.path);
+        const bool found = isProject(project.path);
         ImGui::TextUnformatted(project.name.c_str());
         ImGui::TableNextColumn();
         ImGui::TextUnformatted(typeName(project.type));
         ImGui::TableNextColumn();
-        if (exists)
+        if (found)
           ImGui::TextDisabled("%s", project.path.string().c_str());
         else
-          ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "missing: %s", project.path.string().c_str());
+          ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s: %s",
+                             isThere(project.path) ? "no project.json" : "missing", project.path.string().c_str());
         ImGui::TableNextColumn();
-        ImGui::BeginDisabled(!exists || m_tasks.busy());
+        ImGui::BeginDisabled(!found || m_tasks.busy());
         if (ImGui::Button("Open"))
           open(project);
         if (ImGui::IsItemHovered())
@@ -1026,39 +1142,51 @@ private:
         }
         if (ImGui::IsItemHovered())
           ImGui::SetTooltip("Makes the game to give to players (an app on macOS), in a folder you choose");
-        ImGui::SameLine();
-        if (ImGui::Button("Update engine"))
-          updateEngine(project);
-        if (ImGui::IsItemHovered())
-          ImGui::SetTooltip("%s",
-                            project.compiled()
-                                ? "For a project made with an older engine: points it at this one and builds it.\n"
-                                  "Your code and assets are not touched."
-                                : "For a project made with an older engine: puts this one's runner, engine-assets\n"
-                                  "and Lua definitions in it. Your scripts and assets are not touched.");
         ImGui::EndDisabled();
-        ImGui::BeginDisabled(!exists);
+        ImGui::BeginDisabled(!found);
         ImGui::SameLine();
         if (ImGui::Button("VS Code"))
           openInCode(project.path);
-        ImGui::SameLine();
-        if (ImGui::Button("Folder"))
-          openFolder(project.path);
         ImGui::EndDisabled();
         ImGui::SameLine();
-        if (ImGui::Button("Remove"))
-          remove = static_cast<int>(i);
-        if (ImGui::IsItemHovered())
-          ImGui::SetTooltip("Takes it off this list; the folder stays");
+        if (ImGui::Button("..."))
+          ImGui::OpenPopup("more");
+        if (ImGui::BeginPopup("more")) {
+          if (moreMenu(project, found))
+            remove = static_cast<int>(i);
+          ImGui::EndPopup();
+        }
         ImGui::PopID();
       }
       ImGui::EndTable();
       if (remove >= 0) {
-        m_projects.erase(m_projects.begin() + remove);
-        save();
+        m_list.projects.erase(m_list.projects.begin() + remove);
+        m_list.save();
       }
     }
     ImGui::EndChild();
+  }
+
+  // What is done to a project now and then; true for Remove
+  bool moreMenu(const Project &project, bool found) {
+    const bool ready = found && !m_tasks.busy();
+    if (!project.compiled() && ImGui::MenuItem("Add C++...", nullptr, false, ready))
+      askToAddCpp(project);
+    if (ImGui::MenuItem("Update engine", nullptr, false, ready))
+      updateEngine(project);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("%s", project.compiled()
+                                  ? "For a project made with an older engine: points it at this one and builds it.\n"
+                                    "Your code and assets are not touched."
+                                  : "For a project made with an older engine: puts this one's runner, engine-assets\n"
+                                    "and Lua definitions in it. Your scripts and assets are not touched.");
+    if (ImGui::MenuItem("Open folder", nullptr, false, found))
+      openFolder(project.path);
+    ImGui::Separator();
+    const bool remove = ImGui::MenuItem("Remove from list");
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Takes it off this list; the folder stays");
+    return remove;
   }
 
   void logPanel() {
@@ -1086,7 +1214,7 @@ private:
           self->m_picked = files[0];
           self->m_hasPick = true;
         },
-        this, m_window, m_location.c_str(), false);
+        this, m_window, m_list.location.c_str(), false);
   }
 
   void pickedFolder() {
@@ -1099,7 +1227,7 @@ private:
       m_hasPick = false;
     }
     if (m_pickPurpose == PickPurpose::Location) {
-      m_location = picked;
+      m_list.location = picked;
       return;
     }
     if (m_pickPurpose == PickPurpose::ExportTo) {
@@ -1107,34 +1235,34 @@ private:
       return;
     }
     const fs::path folder(picked);
-    if (!fs::exists(folder / "project.json") && !fs::exists(folder / "CMakeLists.txt")) {
-      say(folder.string() + " is not a game project (no project.json or CMakeLists.txt)", true);
+    if (!isProject(folder)) {
+      say(folder.string() + " is not a project of the engine: it has no project.json", true);
       return;
     }
-    const std::string name = readProjectName(folder);
-    const ProjectType type = detectType(folder);
-    if (type == ProjectType::Lua) {
-      const fs::path exe = folder / "bin" / (name + kExeSuffix);
+    const Project project = readProject(folder);
+    if (!project.compiled()) {
+      const fs::path exe = project.executable();
       if (!fs::exists(exe)) {
         if (!fs::exists(folder / "assets")) {
-          say(name + " has no assets folder: for the engine's examples, use New project > Example game", true);
+          say(project.name + " has no assets folder: for the engine's examples, use New project > Example game", true);
           return;
         }
         // bin/ is not versioned, so a cloned project has none: it gets the runner a new one would
         if (!fs::exists(m_files.runner())) {
-          say(name + " has no executable in bin/, and the Lua runner is not built: create a Lua project first", true);
+          say(project.name + " has no executable in bin/, and the Lua runner is not built: create a Lua project first",
+              true);
           return;
         }
         try {
-          m_files.installRunner({name, folder, type});
+          m_files.installRunner(project);
         } catch (const std::exception &exception) {
           say("Could not put the runner in " + folder.string() + ": " + exception.what(), true);
           return;
         }
       }
     }
-    add({name, folder, type});
-    say("Added " + name);
+    m_list.add(project);
+    say("Added " + project.name);
   }
 
   // --- New project ------------------------------------------------------------------------------------------------
@@ -1148,36 +1276,30 @@ private:
     if (!ImGui::BeginPopupModal("New project", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
       return;
     ImGui::InputText("Name", &m_newName);
-    ImGui::InputText("Location", &m_location);
+    ImGui::InputText("Location", &m_list.location);
     ImGui::SameLine();
     if (ImGui::Button("Choose..."))
       pickFolder(PickPurpose::Location);
-    ImGui::TextDisabled("Created in %s", (fs::path(m_location) / m_newName).string().c_str());
+    ImGui::TextDisabled("Created in %s", (fs::path(m_list.location) / m_newName).string().c_str());
     ImGui::Spacing();
-    ImGui::TextUnformatted("Type");
-    ImGui::RadioButton("Lua", &m_newType, 0);
+    ImGui::TextUnformatted("Code");
+    ImGui::RadioButton(typeName(ProjectType::Lua), &m_newType, static_cast<int>(ProjectType::Lua));
     ImGui::SameLine(160);
-    ImGui::TextDisabled("scripts only: runs right away, nothing to compile");
-    ImGui::RadioButton("C++", &m_newType, 1);
+    ImGui::TextDisabled("runs right away, nothing to compile");
+    ImGui::RadioButton(typeName(ProjectType::Cpp), &m_newType, static_cast<int>(ProjectType::Cpp));
     ImGui::SameLine(160);
-    ImGui::TextDisabled("game code in C++, built with CMake");
-    ImGui::RadioButton("C++ + Lua", &m_newType, 2);
-    ImGui::SameLine(160);
-    ImGui::TextDisabled("C++ code and Lua scripts together");
+    ImGui::TextDisabled("C++ code, with Lua scripts if you want them; needs CMake");
+    ImGui::SetCursorPosX(160);
+    ImGui::TextDisabled("and a compiler. You can add C++ to a Lua project later.");
     ImGui::Spacing();
     ImGui::TextUnformatted("Start from");
     ImGui::RadioButton("Example game", &m_newContent, 0);
     ImGui::SameLine(160);
-    static const char *const kExamples[] = {"Coin collector", "Space Aliens (Lua)", "Knight (Lua)"};
+    static const char *const kExamples[] = {"Coin collector", "Space Aliens", "Knight"};
     ImGui::BeginDisabled(m_newContent != 0);
     ImGui::SetNextItemWidth(220);
-    if (ImGui::Combo("##exampleGame", &m_newExample, kExamples, 3)) {
-      if (m_newExample != 0)
-        m_newType = 0; // Space Aliens and Knight are Lua projects
-    }
+    ImGui::Combo("##exampleGame", &m_newExample, kExamples, 3);
     ImGui::EndDisabled();
-    if (m_newType != 0 && m_newExample != 0)
-      m_newExample = 0; // C++ and C++ + Lua use the Coin collector example
     ImGui::RadioButton("Empty project", &m_newContent, 1);
     ImGui::SameLine(160);
     ImGui::TextDisabled("a camera, a light, a sky and a floor, with the code stubbed");
@@ -1198,20 +1320,17 @@ private:
       say("The name is used for the program and C++ code: letters, digits and _ only", true);
       return false;
     }
-    const fs::path folder = fs::path(m_location) / m_newName;
+    const fs::path folder = fs::path(m_list.location) / m_newName;
     std::error_code error;
     if (fs::exists(folder) && !fs::is_empty(folder, error)) {
       say(folder.string() + " already exists and is not empty", true);
       return false;
     }
-    const ProjectType type = m_newType == 0 ? ProjectType::Lua : m_newType == 1 ? ProjectType::Cpp : ProjectType::Mixed;
-    const Project project{m_newName, folder, type};
+    const Project project{m_newName, folder, static_cast<ProjectType>(m_newType)};
     const bool empty = m_newContent == 1;
-    const ExampleGame example = m_newExample == 1   ? ExampleGame::Aliens
-                                : m_newExample == 2 ? ExampleGame::Knight
-                                                    : ExampleGame::Coins;
+    const ExampleGame example = static_cast<ExampleGame>(m_newExample);
 
-    if (type == ProjectType::Lua && !fs::exists(m_files.runner())) {
+    if (!project.compiled() && !fs::exists(m_files.runner())) {
       if (!m_files.hasSources()) {
         say("This engine has no Lua runner (bin/runner) and no sources to build one from", true);
         return false;
@@ -1240,14 +1359,77 @@ private:
       say(std::string("Could not create it: ") + exception.what(), true);
       return;
     }
-    add(project);
-    save();
+    m_list.add(project);
     if (project.compiled()) {
       say("Created " + project.name + "; building it");
       build(project, false);
     } else {
       say("Created " + project.name + ": Open shows it in the editor");
     }
+  }
+
+  // --- Add C++ ----------------------------------------------------------------------------------------------------
+
+  void askToAddCpp(const Project &project) {
+    m_addCpp = project;
+    m_addCppObstacle = ProjectFiles::cppObstacle(project);
+    m_addCppMissing = Toolchain::locate().problem();
+    m_addCppOpen = true;
+  }
+
+  void addCppDialog() {
+    if (m_addCppOpen) {
+      ImGui::OpenPopup("Add C++");
+      m_addCppOpen = false;
+    }
+    ImGui::SetNextWindowSize(ImVec2(620, 0), ImGuiCond_Appearing);
+    if (!ImGui::BeginPopupModal("Add C++", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+      return;
+    ImGui::Text("%s gets a C++ side. Your scripts, scenes and assets stay as they are.", m_addCpp.name.c_str());
+    ImGui::Spacing();
+    ImGui::TextDisabled("Adds");
+    ImGui::SameLine(100);
+    ImGui::TextUnformatted("src/main.cpp and CMakeLists.txt");
+    ImGui::TextDisabled("Changes");
+    ImGui::SameLine(100);
+    ImGui::TextUnformatted("the game is built with CMake from now on");
+    ImGui::Spacing();
+    ImGui::PushTextWrapPos(600);
+    if (!m_addCppObstacle.empty())
+      ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s", m_addCppObstacle.c_str());
+    else if (!m_addCppMissing.empty())
+      ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), "%s", m_addCppMissing.c_str());
+    else
+      ImGui::TextColored(ImVec4(0.5f, 0.9f, 0.55f, 1.0f), "%s", Toolchain::found());
+    ImGui::TextDisabled("The first build compiles the engine too, so it takes a few minutes.");
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::BeginDisabled(!m_addCppObstacle.empty() || !m_addCppMissing.empty() || m_tasks.busy());
+    if (ImGui::Button("Add and build", ImVec2(140, 0))) {
+      addCpp(m_addCpp);
+      ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel", ImVec2(120, 0)))
+      ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+  }
+
+  // Has C++ from here on, whether the build works or not: Build is there to try again
+  void addCpp(Project project) {
+    try {
+      const std::string note = m_files.addCpp(project);
+      if (!note.empty())
+        m_tasks.append("\n" + note);
+    } catch (const std::exception &exception) {
+      say("Could not add C++ to " + project.name + ": " + exception.what(), true);
+      return;
+    }
+    m_list.refresh();
+    say("Added C++ to " + project.name + "; building it");
+    build(project, false);
   }
 
   // --- Build and play ---------------------------------------------------------------------------------------------
@@ -1320,6 +1502,10 @@ private:
 
   // A C++ project is built in Release first; then the files a player needs go into the folder
   void exportProject(const Project &project, const fs::path &folder) {
+    if (const std::string problem = Exporter::obstacle(project, folder); !problem.empty()) {
+      say(problem, true);
+      return;
+    }
     const Toolchain toolchain = Toolchain::locate();
     if (project.compiled() && !requireToolchain(toolchain))
       return;
@@ -1330,11 +1516,7 @@ private:
                     return;
                   }
                   try {
-                    std::string warning;
-                    const fs::path runner = Exporter::runnerFor(m_files, warning);
-                    const fs::path result = Exporter::assemble(project, folder, runner);
-                    if (!project.compiled() && !warning.empty())
-                      m_tasks.append("Warning: " + warning + "\n");
+                    const fs::path result = Exporter::assemble(project, folder, m_files.playerRunner());
                     m_tasks.append("Exported to " + result.string() + "\n");
                     say("Exported " + project.name + " to " + result.string());
                     openFolder(folder);
@@ -1354,7 +1536,7 @@ private:
   }
 };
 
-// launcher --create <folder> <lua|cpp|mixed> [name] [--empty] [--example coins|aliens|knight]: the same as New project,
+// launcher --create <folder> <lua|cpp> [name] [--empty] [--example coins|aliens|knight]: the same as New project,
 // from a terminal.
 int createFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
   std::vector<std::string> arguments;
@@ -1381,14 +1563,14 @@ int createFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
   }
   if (arguments.size() < 2 || arguments.size() > 3) {
     std::fprintf(
-        stderr, "usage: launcher --create <folder> <lua|cpp|mixed> [name] [--empty] [--example coins|aliens|knight]\n"
+        stderr, "usage: launcher --create <folder> <lua|cpp> [name] [--empty] [--example coins|aliens|knight]\n"
                 "  --empty: a camera, a light, a sky and a floor with the code stubbed, instead of the example game\n");
     return 1;
   }
   const fs::path folder = fs::absolute(arguments[0]);
   const std::string kind = arguments[1];
-  if (kind != "lua" && kind != "cpp" && kind != "mixed") {
-    std::fprintf(stderr, "launcher: the type is lua, cpp or mixed, not '%s'\n", kind.c_str());
+  if (kind != "lua" && kind != "cpp") {
+    std::fprintf(stderr, "launcher: the type is lua or cpp, not '%s'\n", kind.c_str());
     return 1;
   }
   const std::string name = arguments.size() > 2 ? arguments[2] : folder.filename().string();
@@ -1402,9 +1584,9 @@ int createFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
     std::fprintf(stderr, "launcher: %s is not empty\n", folder.string().c_str());
     return 1;
   }
-  const Project project{name, folder, typeFromKey(kind)};
+  const Project project{name, folder, kind == "cpp" ? ProjectType::Cpp : ProjectType::Lua};
   const ProjectFiles files{engineDir};
-  if (project.type == ProjectType::Lua && !fs::exists(files.runner())) {
+  if (!project.compiled() && !fs::exists(files.runner())) {
     if (!files.hasSources()) {
       std::fprintf(stderr, "launcher: this engine has no Lua runner (bin/runner) and no sources to build one from\n");
       return 1;
@@ -1432,22 +1614,7 @@ int createFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
     return 1;
   }
 
-  // On the window's list too
-  nlohmann::json list = {{"projects", nlohmann::json::array()}};
-  if (std::ifstream in{listFile()}) {
-    try {
-      list = nlohmann::json::parse(in);
-    } catch (const std::exception &) {
-    }
-  }
-  nlohmann::json entry = nlohmann::json::object();
-  entry["name"] = name;
-  entry["path"] = folder.string();
-  entry["type"] = kind;
-  if (!list.contains("projects") || !list["projects"].is_array())
-    list["projects"] = nlohmann::json::array();
-  list["projects"].insert(list["projects"].begin(), entry);
-  std::ofstream(listFile()) << list.dump(2);
+  ProjectList::load().add(project); // on the window's list too
 
   std::printf("Created %s (%s%s) in %s\n\n  cd %s\n", name.c_str(), typeName(project.type), empty ? ", empty" : "",
               folder.string().c_str(), folder.string().c_str());
@@ -1457,22 +1624,54 @@ int createFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
   return 0;
 }
 
+// The project a command is for, from its folder; says so when it is not one
+std::optional<Project> projectArgument(const char *argument) {
+  fs::path folder = fs::absolute(argument).lexically_normal();
+  if (folder.filename().empty()) // "Dodge/"
+    folder = folder.parent_path();
+  if (isProject(folder))
+    return readProject(folder);
+  std::fprintf(stderr, "launcher: %s is not a project of the engine: it has no project.json\n",
+               folder.string().c_str());
+  return std::nullopt;
+}
+
+// launcher --add-cpp <projectDir>: the same as the window's Add C++, without the build
+int addCppFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
+  if (argc < 3) {
+    std::fprintf(stderr, "usage: launcher --add-cpp <projectDir>\n");
+    return 1;
+  }
+  std::optional<Project> project = projectArgument(argv[2]);
+  if (!project)
+    return 1;
+  try {
+    std::printf("%s", ProjectFiles{engineDir}.addCpp(*project).c_str());
+  } catch (const std::exception &exception) {
+    std::fprintf(stderr, "launcher: could not add C++: %s\n", exception.what());
+    return 1;
+  }
+  std::printf("Added C++ to %s\n\n  cd %s\n  cmake -B build && cmake --build build --config Release -j 8\n  ./bin/%s\n",
+              project->name.c_str(), project->path.string().c_str(), project->name.c_str());
+  return 0;
+}
+
 // launcher --export <projectDir> <outputDir>: the same as the window's Export
 int exportFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
   const ProjectFiles files{engineDir};
-  std::string warning;
   if (argc < 4) {
     std::fprintf(stderr, "usage: launcher --export <projectDir> <outputDir>\n");
     return 1;
   }
-  const fs::path folder = fs::absolute(argv[2]).lexically_normal();
   const fs::path output = fs::absolute(argv[3]).lexically_normal();
-  if (!fs::exists(folder / "project.json") && !fs::exists(folder / "CMakeLists.txt")) {
-    std::fprintf(stderr, "launcher: %s is not a game project (no project.json or CMakeLists.txt)\n",
-                 folder.string().c_str());
+  const std::optional<Project> found = projectArgument(argv[2]);
+  if (!found)
+    return 1;
+  const Project &project = *found;
+  if (const std::string problem = Exporter::obstacle(project, output); !problem.empty()) {
+    std::fprintf(stderr, "launcher: %s\n", problem.c_str());
     return 1;
   }
-  const Project project{readProjectName(folder), folder, detectType(folder)};
   const Toolchain toolchain = Toolchain::locate();
   if (project.compiled()) {
     if (const std::string problem = toolchain.problem(); !problem.empty()) {
@@ -1489,11 +1688,8 @@ int exportFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
     }
   }
   try {
-    const fs::path runner = Exporter::runnerFor(files, warning);
     std::printf("Exported %s to %s\n", project.name.c_str(),
-                Exporter::assemble(project, output, runner).string().c_str());
-    if (!project.compiled() && !warning.empty())
-      std::fprintf(stderr, "launcher: warning: %s\n", warning.c_str());
+                Exporter::assemble(project, output, files.playerRunner()).string().c_str());
   } catch (const std::exception &exception) {
     std::fprintf(stderr, "launcher: could not export: %s\n", exception.what());
     return 1;
@@ -1507,14 +1703,11 @@ int updateFromCommandLine(const fs::path &engineDir, int argc, char **argv) {
     std::fprintf(stderr, "usage: launcher --update <projectDir>\n");
     return 1;
   }
-  const fs::path folder = fs::absolute(argv[2]).lexically_normal();
-  if (!fs::exists(folder / "project.json") && !fs::exists(folder / "CMakeLists.txt")) {
-    std::fprintf(stderr, "launcher: %s is not a game project (no project.json or CMakeLists.txt)\n",
-                 folder.string().c_str());
+  const std::optional<Project> found = projectArgument(argv[2]);
+  if (!found)
     return 1;
-  }
+  const Project &project = *found;
   const ProjectFiles files{engineDir};
-  const Project project{readProjectName(folder), folder, detectType(folder)};
   const Toolchain toolchain = Toolchain::locate();
   if (project.compiled() || (files.hasSources() && !fs::exists(files.runner()))) {
     if (const std::string problem = toolchain.problem(); !problem.empty()) {
@@ -1561,6 +1754,8 @@ int main(int argc, char **argv) {
   const fs::path engineDir = fs::weakly_canonical(fs::path(base ? base : ".") / ".." / "..");
   if (argc > 1 && std::string(argv[1]) == "--create")
     return fs::exists(engineDir / "templates") ? createFromCommandLine(engineDir, argc, argv) : 1;
+  if (argc > 1 && std::string(argv[1]) == "--add-cpp")
+    return fs::exists(engineDir / "templates") ? addCppFromCommandLine(engineDir, argc, argv) : 1;
   if (argc > 1 && std::string(argv[1]) == "--export")
     return fs::exists(engineDir / "templates") ? exportFromCommandLine(engineDir, argc, argv) : 1;
   if (argc > 1 && std::string(argv[1]) == "--update")

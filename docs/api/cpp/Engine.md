@@ -476,7 +476,7 @@ void quit();
 
 ### `setGameName`
 
-Saved data: progress and settings that stay between runs (see SaveData). The name picks the folder they are kept in, so call setGameName once at start-up ("Game" until then; the Lua runner uses project.json's name). Called in setup, it also applies the player's saved options (settings()) from that game's save, so call it first, before the game's own defaults.
+Saved data: progress and settings that stay between runs (see SaveData). The name picks the folder they are kept in, so call setGameName once at start-up ("Game" until then; a project uses its project.json's name). Called in setup, it also applies the player's saved options (settings()) from that game's save, so call it first, before the game's own defaults.
 
 ```cpp
 void setGameName(std::string_view name);
@@ -610,7 +610,7 @@ struct WindowConfig {
 
 ### `configureWindow`
 
-The game's window, as project.json's "window" describes it (the Lua runner reads it). Call it before initialize() and the window is created at that size, with no visible resize; called later (in setup) it resizes the window. What the player chose or left behind in an earlier run (the pause menu's options, the size and place the window was closed at) still comes after it. Ignored by deterministic runs, which keep a fixed window and render scale.
+The game's window, as project.json's "window" describes it (see engine/project.h). Call it before initialize() and the window is created at that size, with no visible resize; called later (in setup) it resizes the window. What the player chose or left behind in an earlier run (the pause menu's options, the size and place the window was closed at) still comes after it. Ignored by deterministic runs, which keep a fixed window and render scale.
 
 ```cpp
 void configureWindow(const WindowConfig &config);

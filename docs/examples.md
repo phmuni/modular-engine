@@ -24,7 +24,7 @@ cd bin
 
 In Space Aliens a chase camera follows the ship: `W` `A` `S` `D` or the arrows (or a gamepad's left stick) fly up, down and sideways, `Space` fires, `Esc` pauses, and four waves of aliens fly in from the far end into formations, shoot at the ship and dive at it.
 
-**Space Aliens is the reference for making a game with the engine**, and it is written the way a new game is: in Lua, with no C++ of its own (`examples/spaceAliens.h` only loads the scene and starts the game script, as the Lua runner does). Everything is in [`examples/assets/games/aliens/`](../examples/assets/games/aliens/):
+**Space Aliens is the reference for making a game with the engine**, and it is written the way a new game is: in Lua, with no C++ of its own (`bin/engine` plays its [`project.json`](../examples/assets/games/aliens/project.json) as the Lua runner does). Everything is in [`examples/assets/games/aliens/`](../examples/assets/games/aliens/):
 
 | File | What it shows |
 | --- | --- |

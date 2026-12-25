@@ -4,8 +4,8 @@
 
 #include "blackHole.h"
 #include "engine/engine.h"
+#include "engine/project.h"
 #include "sceneBrowser.h"
-#include "spaceAliens.h"
 #include "stress.h"
 #include "viewer.h"
 #include <algorithm>
@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <utility>
 
 namespace {
 constexpr const char *kUsage = "Usage: engine [example] [options]\n"
@@ -76,7 +77,15 @@ int main(int argc, char **argv) {
   }
 
   EngineConfig::extraAssetsDir() = EngineConfig::resolvePath("../examples/assets");
+  // Space Aliens is a project of its own, written in Lua: the reference for making one
+  ProjectFile aliens;
+  std::string error;
+  if (example == "aliens" && !aliens.read(EngineConfig::resolveAsset("games/aliens/project.json"), error)) {
+    std::fprintf(stderr, "engine: %s\n", error.c_str());
+    return 1;
+  }
   Engine engine;
+  aliens.configure(engine); // the engine's defaults for the others
   if (!engine.initialize())
     return 1;
   engine.applyCommandLine(commandLine);
@@ -90,8 +99,10 @@ int main(int argc, char **argv) {
     application = std::make_unique<SceneBrowser>(fileArgument);
   else if (example == "view")
     application = std::make_unique<Viewer>(fileArgument);
-  else
-    application = std::make_unique<SpaceAliens>();
+  else {
+    aliens.applyDefaults(engine);
+    application = std::make_unique<ProjectApp>(std::move(aliens), std::make_unique<App>());
+  }
 
   engine.run(*application);
   return 0;

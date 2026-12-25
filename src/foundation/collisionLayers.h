@@ -8,7 +8,7 @@
 // layer by name (RigidBody::layer and friends), so scene files do not depend on the order layers were defined in; a
 // name nothing answers to counts as "default".
 //
-// A Lua project keeps its layers in project.json (see fromJson); C++ games call add and setCollide in setup. The
+// A project keeps its layers in project.json (see fromJson); C++ code can call add and setCollide in setup too. The
 // matrix is symmetric: setCollide("a", "b", false) is the same as setCollide("b", "a", false).
 
 #include <cstdint>

@@ -27,6 +27,8 @@ local ROWS = {
 local SHIP_COLOR = vec3(0.2, 1.0, 0.8) -- the ship's explosion, bigger than an alien's
 local SHIP_EXPLOSION = 1.786
 
+engine.setToggle("cursorLock", false) -- the mouse clicks the menus
+
 game.PLAYER_Z = PLAYER_Z
 game.WAVES = WAVES
 

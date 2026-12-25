@@ -18,6 +18,8 @@ NOTE = "<!-- Written by tools/generate_api_docs.py from {source}: edit the comme
 # C++ page -> (what it is, [(header, class or struct)...]). The first one names the page's subject.
 CPP_PAGES = {
     "App": ("The game's own class: what the engine calls", [("src/engine/app.h", "App")]),
+    "Project": ("`project.json` as C++ sees it, and `runProject`, a game's `main`",
+                [("src/engine/project.h", "ProjectFile"), ("src/engine/project.h", "ProjectApp")]),
     "Engine": ("Start-up, scenes, entities and components, and the way to everything below",
                [("src/engine/engine.h", "Engine"), ("src/engine/engine.h", "EntityBuilder")]),
     "GameEntity": ("One entity: transform, looks, physics, animation, combat (Lua: `Entity`)",

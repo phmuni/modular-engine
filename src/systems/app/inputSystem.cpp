@@ -34,8 +34,7 @@ void InputSystem::setDefaultToggleKeyBinds() {
     const auto &[key, toggle] = EngineConfig::DEFAULT_TOGGLE_KEYBINDS[i];
     m_toggleKeyBinds[key] = toggle;
     m_prevKeyState[key] = false;
-    if (toggle != Toggle::ShowStats)
-      m_developerKeys.insert(key);
+    m_developerKeys.insert(key);
   }
 }
 

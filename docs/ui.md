@@ -340,8 +340,6 @@ A number is clamped and rounded to its step. `set` and `step` apply the value, t
 `src/engine/playerSettings.cpp`; the pause menu, Lua and the saves pick it up from there.
 
 **Start-up order.** The player's saved choices are applied when the game starts, whether or not any menu is used: first
-the engine's defaults, then the game's (`project.json`'s `window` and `graphics`, or what C++ code configured before
-`Engine::run`), then what the player saved, then the game's `setup` and `onStart`. The saved choice wins. The window's
-size and place are restored with the window (see [Window and render resolution](display.md#window-and-render-resolution)). A C++ game that names itself with `setGameName` in
-`setup` has its own save applied at that point; call it first, before setting the game's own defaults. `reset` goes
+the engine's defaults, then the game's (`project.json`'s `window` and `graphics`), then what the player saved, then the game's `setup` and `onStart`. The saved choice wins. The window's
+size and place are restored with the window (see [Window and render resolution](display.md#window-and-render-resolution)). `reset` goes
 back to the defaults of the second step. `--deterministic` runs do not read the player's save.

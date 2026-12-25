@@ -4,8 +4,8 @@
 
 ```
 Dodge/
-  project.json      where a Lua game starts: scene, game script, input file
-  src/              a C++ game's code
+  project.json      where the game starts: scene, game script, input file
+  src/              C++ code, in a project that has it
   assets/
     game.json       the Game layer: what stays when the scene changes (camera, player, HUD)
     scenes/         levels

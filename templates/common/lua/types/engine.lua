@@ -2113,7 +2113,7 @@ function physics.sweepCapsule(fromStart, fromTip, toStart, toTip, radius, option
 function physics.raycastModels(origin, direction, distance) end
 
 ---Defines a collision layer (up to 32 in all; "default", "static", "player", "enemy", "projectile" and "trigger" always exist). Layers
----are for entity.layer, `layer =` in engine.create and the editor's dropdowns; a Lua project can also list them in project.json:
+---are for entity.layer, `layer =` in engine.create and the editor's dropdowns; a project can also list them in project.json:
 ---`"layers": { "names": ["water"], "ignore": [["enemy", "enemy"]] }`.
 ---@param name string
 function physics.addLayer(name) end

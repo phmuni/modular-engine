@@ -8,8 +8,11 @@ The App class, your own components, and how the C++ and Lua calls match. Part of
 
 ## Quick Start
 
+A game with C++ is a [project](projects.md#what-a-project-is) whose `src/main.cpp` has its `App`. `project.json` names the
+scene and the script; what the class makes in `setup` is there beside them:
+
 ```cpp
-#include "engine/engine.h"
+#include "engine/project.h"
 
 class MyApp : public App {
     Entity player;
@@ -64,14 +67,7 @@ class MyApp : public App {
     }
 };
 
-int main() {
-    Engine engine;
-    if (!engine.initialize()) return 1;
-
-    MyApp app;
-    engine.run(app);
-    return 0;
-}
+int main(int argc, char** argv) { return runProject<MyApp>(argc, argv); }
 ```
 
 ## Custom Components

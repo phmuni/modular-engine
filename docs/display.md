@@ -9,14 +9,14 @@ The window, render scale, antialiasing and upscaling. Part of the [documentation
 ## Window and render resolution
 
 The window starts at 1280x720 (grown on a display with a content scale above 1, such as Windows at 150 %, to at most 90 %
-of the screen). A Lua project sets it in `project.json`, every field optional:
+of the screen). A game sets it in `project.json`, every field optional:
 
 ```json
 "window": { "width": 1600, "height": 900, "fullscreen": false, "renderScale": 1.0 }
 ```
 
-A C++ game calls `engine.configureWindow({1600, 900, false, 1.0f})` before `initialize()` and the window is created at
-that size; called in `setup` it resizes the window instead (visible for a moment). Sizes are in window units (points on
+The window is created at that size; `engine.configureWindow({1600, 900, false, 1.0f})` in a C++ `setup` resizes it
+instead (visible for a moment). Sizes are in window units (points on
 a Retina screen, pixels elsewhere), not framebuffer pixels.
 
 The **render scale** (0.5 to 2, 1 by default) is the share of the framebuffer's pixels the 3D scene is drawn at before it
@@ -71,8 +71,7 @@ With TAA on and a render scale below 1, TAA itself upscales (**TAAU**) and FSR i
               "dynamicResolution": false, "targetFps": 60, "minRenderScale": 0.6 }
 ```
 
-In `project.json` every field is optional (a C++ game calls `engine.graphics().configure({...})`, before `initialize()` or in
-`setup`). At run time:
+In `project.json` every field is optional. At run time:
 
 ```cpp
 engine.graphics().setMsaa(4);          // 0 (off), 2, 4 or 8; other numbers snap down; msaa() is what the GPU gave, the next count it has

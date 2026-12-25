@@ -415,7 +415,7 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
       layers.add(newLayer);
       newLayer[0] = '\0';
     }
-    // Lua projects keep their layers in project.json
+    // A project keeps its layers in project.json
     const std::string projectPath = EngineConfig::resolvePath("../project.json");
     if (PathUtils::exists(projectPath)) {
       if (ImGui::Button("Save to project.json") && !layers.saveToProjectFile(projectPath))
@@ -423,7 +423,7 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
       if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Layers are not part of the scene: they load with the project");
     } else {
-      ImGui::TextDisabled("Not saved: a C++ game sets its layers in code (engine.physics().layers())");
+      ImGui::TextDisabled("Not saved: there is no project.json here");
     }
   }
 

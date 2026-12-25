@@ -148,7 +148,7 @@ float fsrSharpness();
 
 ### `configure`
 
-The game's antialiasing and upscaling defaults, as project.json's "graphics" describes them (the Lua runner reads it). Call it before initialize() or later (in setup); what the player chose in the pause menu still comes after. Ignored by deterministic runs, which keep the defaults.
+The game's antialiasing and upscaling defaults, as project.json's "graphics" describes them (see engine/project.h). Call it before initialize() or later (in setup); what the player chose in the pause menu still comes after. Ignored by deterministic runs, which keep the defaults.
 
 ```cpp
 void configure(const AntialiasingSettings &config);

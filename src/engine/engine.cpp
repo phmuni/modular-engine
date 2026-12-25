@@ -58,7 +58,8 @@ Engine::Engine()
 Engine::~Engine() { shutdown(); }
 
 bool Engine::initialize() {
-  Logger::setLevel(Logger::Level::Info);
+  // What loads, and what scripts print, is the developer's
+  Logger::setLevel(DeveloperTools::enabled() ? Logger::Level::Info : Logger::Level::Warn);
 
   registerSystems();
   Profiler::global().setGpuClock({gpu::markTime, gpu::millisecondsBetween});
@@ -598,7 +599,7 @@ void Engine::update(bool &isRunning, bool pollInput) {
   }
 
   auto &inputSystem = m_systemManager.getSystem<InputSystem>();
-  bool screenshotKey = inputSystem.isKeyDown(EngineConfig::SCREENSHOT_KEY);
+  bool screenshotKey = DeveloperTools::enabled() && inputSystem.isKeyDown(EngineConfig::SCREENSHOT_KEY);
   if (screenshotKey && !m_screenshotKeyDown)
     captureScreenshot(EngineConfig::resolvePath(EngineConfig::SCREENSHOT_PATH));
   m_screenshotKeyDown = screenshotKey;

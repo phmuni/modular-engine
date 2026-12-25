@@ -4,13 +4,12 @@
 // none) swaps or drops it.
 
 #include "engine/engine.h"
+#include "engine/project.h"
 #include "foundation/config.h"
 #include "systems/app/inputSystem.h"
 #include "systems/scene/sceneSerializer.h"
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,7 +19,7 @@ class SceneBrowser : public App {
   std::vector<std::string> m_scenes;
   size_t m_current = 0;
 
-  // Finds a project.json in a parent folder of `scenePath` and returns its "game" file path (relative to bin/), or "".
+  // Finds a project.json in a parent folder of `scenePath` and returns its "game" file, or "".
   static std::string projectGameFor(const std::string &scenePath) {
     if (scenePath.empty())
       return {};
@@ -31,14 +30,11 @@ class SceneBrowser : public App {
     for (int depth = 0; depth < 4 && !dir.empty(); ++depth) {
       const std::filesystem::path projectFile = dir / "project.json";
       if (std::filesystem::exists(projectFile, ec)) {
-        std::ifstream in(projectFile);
-        const nlohmann::json parsed = nlohmann::json::parse(in, nullptr, false);
-        if (!parsed.is_discarded() && parsed.is_object() && parsed.contains("game") && parsed["game"].is_string()) {
-          const std::string game = parsed["game"].get<std::string>();
-          if (!game.empty())
-            return EngineConfig::relativePath((dir / game).lexically_normal().string());
-        }
-        return {};
+        ProjectFile project;
+        std::string error;
+        if (!project.read(projectFile.string(), error))
+          LOG_W("[SceneBrowser] %s", error.c_str());
+        return project.game;
       }
       if (dir.lexically_normal() == assetsRoot)
         break;

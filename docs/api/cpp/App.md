@@ -4,13 +4,22 @@
 
 Declared in `engine/app.h`.
 
-Base class for user applications.
+A game's own C++ code: what the engine calls. Override what the game needs; a project written in Lua alone needs none. runProject (engine/project.h) runs it with the scenes and the script the project's project.json names.
 
-### `setup`, `update`
+### `setup`
+
+Once, after the engine started and before the first scene loads: register components, hand functions to the scripts
 
 ```cpp
-virtual void setup(Engine &engine) = 0;
-virtual void update(Engine &engine, float deltaTime) = 0;
+virtual void setup(Engine & /*engine*/);
+```
+
+### `update`
+
+Every frame; deltaTime is in seconds of game time
+
+```cpp
+virtual void update(Engine & /*engine*/, float /*deltaTime*/);
 ```
 
 ### `onSceneLoaded`

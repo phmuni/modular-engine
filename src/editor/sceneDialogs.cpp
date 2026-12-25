@@ -481,7 +481,9 @@ void SceneDialogs::drawUnsavedQuestion(Engine &engine) {
 }
 
 bool SceneDialogs::askBeforeQuit(Engine &engine) {
-  if (m_quitConfirmed || m_editor.unsavedChanges(engine).empty())
+  // In a game for players there is no editor to ask in, nor anything to save: what the game did to its scene would hold
+  // the window open for ever
+  if (!Engine::developerTools() || m_quitConfirmed || m_editor.unsavedChanges(engine).empty())
     return false;
   m_quitPrompt = true;
   engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true); // the panels, to ask

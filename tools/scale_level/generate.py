@@ -574,7 +574,7 @@ def main():
     with open(os.path.join(OUT, "game.json"), "w") as f:
         json.dump(game, f, indent=1)
     with open(os.path.join(OUT, "project.json"), "w") as f:
-        json.dump({"name": "Scale test", "game": "game.json", "scene": "scenes/scale.json"}, f, indent=2)
+        json.dump({"name": "Scale test", "game": "games/scale_test/game.json", "scene": "games/scale_test/scenes/scale.json"}, f, indent=2)
 
 
 if __name__ == "__main__":

@@ -70,7 +70,7 @@ a color picker. In a scene file the component is a JSON object of its fields, an
 ```cpp
 struct Player { float speed = 6.0f; float jumpSpeed = 6.5f; glm::vec3 tint{1.0f}; };
 
-engine.registerComponent<Player>("Player")   // once, after engine.initialize()
+engine.registerComponent<Player>("Player")   // once, in setup: before the scenes that hold it
     .field("speed", &Player::speed)
     .field("jumpSpeed", &Player::jumpSpeed)
     .field("tint", &Player::tint);

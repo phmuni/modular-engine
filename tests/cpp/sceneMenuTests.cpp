@@ -183,7 +183,7 @@ struct Project {
             R"({"format": "keep-scene", "version": 3, "kind": "area",
   "entities": [{"name": "Thing)" +
                 std::string(area) + R"(", "components": {"Transform": {"position": [0, 0, 0]}}}]})");
-    write("games/mine/project.json", R"({"name": "Mine",   "scene": "../../scenes/zzlevel.json"})");
+    write("games/mine/project.json", R"({"name": "Mine",   "scene": "scenes/zzlevel.json"})");
     write("games/a_stale/project.json", R"({"scene": "nowhere/zzlevel.json"})"); // of nothing: left alone
     write("scripts/go.lua", "engine.loadScene('scenes/zzlevel.json')");
     EngineConfig::assetsOverlay() = dir;
@@ -247,7 +247,7 @@ TEST_CASE(scene_rename_is_followed) {
     CHECK_EQ(scripts.size(), size_t(1));
     CHECK(contains(project->read("scripts/go.lua"), "zzlevel.json"));
     CHECK_EQ(project->read("games/mine/project.json"),
-             std::string(R"({"name": "Mine",   "scene": "../../scenes/zzworld.json"})"));
+             std::string(R"({"name": "Mine",   "scene": "scenes/zzworld.json"})"));
     CHECK_EQ(engine.activeScene(), std::string("scenes/zzworld.json"));
     CHECK(engine.find("Thing").valid() && engine.find("Thingone").valid());
     CHECK(!engine.editing().isSceneDirty());

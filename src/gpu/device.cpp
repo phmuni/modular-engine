@@ -129,8 +129,9 @@ bool createInstance(const StartOptions &options) {
   validation.enabledValidationFeatureCount = 1;
   validation.pEnabledValidationFeatures = &synchronization;
   if (options.validation) {
-#ifdef KEEP_VULKAN_LAYERS // macOS: the layer stays in the SDK the engine was built with
-    setenv("VK_LAYER_PATH", KEEP_VULKAN_LAYERS, 0);
+#ifdef __APPLE__ // the layer stays in the SDK the engine was built with: its manifest is beside the program
+    if (const char *base = SDL_GetBasePath())
+      setenv("VK_LAYER_PATH", (std::string(base) + "vulkan/layers").c_str(), 0);
 #endif
     const char *layer = "VK_LAYER_KHRONOS_validation";
     if (c.labels && hasLayer(layer)) {

@@ -32,11 +32,11 @@ from pathlib import Path
 BUILD_JOBS = str(max(1, min((os.cpu_count() or 1) - 2, 8)))
 
 ENGINE_DIR = Path(__file__).resolve().parent.parent
-# What a run leaves next to the programs
-RUN_LEFTOVERS = shutil.ignore_patterns("cache", ".DS_Store", "*.ini", "*.bmp", "*.log", "*.pdb", "*.ilk")
+# What a run leaves next to the programs, and the manifest of Vulkan's validation layer, which is this computer's
+RUN_LEFTOVERS = shutil.ignore_patterns("cache", "layers", ".DS_Store", "*.ini", "*.bmp", "*.log", "*.pdb", "*.ilk")
 
 
-# What the launcher's example games copy from examples/assets (createExampleFromAssets in launcher/main.cpp)
+# What the launcher's example games copy from examples/assets (copyExampleGame in launcher/main.cpp)
 EXAMPLE_ASSETS = ["games/aliens", "games/knight", "models/alien", "models/spaceship", "models/knight",
                   "textures/skybox/space.png"] + [f"sounds/{name}.wav" for name in (
                       "laser", "enemy_shot", "explosion", "player_hit", "music", "ui_click", "ui_hover")]
@@ -70,7 +70,7 @@ def main():
     shutil.rmtree(package, ignore_errors=True)
     for program in ("launcher", "runner", "runner-player"):
         shutil.copytree(build / "bin" / program, package / "bin" / program, symlinks=True, ignore=RUN_LEFTOVERS)
-    # All of templates/, which includes templates/common (what every Lua or mixed project gets)
+    # All of templates/, which includes templates/common (what every project gets)
     shutil.copytree(ENGINE_DIR / "templates", package / "templates", ignore=shutil.ignore_patterns("build", "bin", ".DS_Store"))
     for asset in EXAMPLE_ASSETS:
         source, target = ENGINE_DIR / "examples" / "assets" / asset, package / "examples" / "assets" / asset

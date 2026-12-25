@@ -1,13 +1,15 @@
-// The developer's tools off, as in a game exported for players (developerTools.h): no editor or debug keys but F5
-// (stats), a key the game binds to a toggle still works, and the command line is all the game's.
+// The developer's tools off, as in a game exported for players (developerTools.h): no editor and none of the
+// engine's keys, a key the game binds to a toggle still works, and the command line is all the game's.
 
 #include "engine/engine.h"
+#include "foundation/config.h"
 #include "systems/app/inputSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
+#include <filesystem>
 #include <memory>
 
-TEST_CASE(developer_tools_off_leave_only_the_stats_key_input) {
+TEST_CASE(developer_tools_off_leave_only_the_games_keys_input) {
   Engine::setDeveloperTools(false);
   auto key = [&engine](const char *name) { CHECK(engine.input().simulateKey(name, true)); };
   auto release = [&engine](const char *name) { CHECK(engine.input().simulateKey(name, false)); };
@@ -21,18 +23,25 @@ TEST_CASE(developer_tools_off_leave_only_the_stats_key_input) {
   CHECK(!engine.isToggled(Toggle::ShowUI));
   CHECK(!engine.isToggled(Toggle::UIDebugger));
   CHECK(!engine.isToggled(Toggle::ShowProfiler));
+  // When the last screenshot was saved: F12 must not take one
+  auto screenshot = [] {
+    std::error_code none;
+    return std::filesystem::last_write_time(EngineConfig::resolvePath(EngineConfig::SCREENSHOT_PATH), none);
+  };
   steps.step(1, [key] {
     key("F2");
     key("F1");
     key("F9");
     key("F5");
+    key("F12");
   });
-  steps.step(2, [&engine, release] {
+  steps.step(2, [&engine, release, screenshot, before = screenshot()] {
+    CHECK(screenshot() == before);
     CHECK(!engine.isToggled(Toggle::ShowUI)); // no editor
     CHECK(!engine.isToggled(Toggle::Wireframe));
     CHECK(!engine.isToggled(Toggle::UIDebugger));
-    CHECK(engine.isToggled(Toggle::ShowStats));
-    for (const char *name : {"F2", "F1", "F9", "F5"})
+    CHECK(!engine.isToggled(Toggle::ShowStats));
+    for (const char *name : {"F2", "F1", "F9", "F5", "F12"})
       release(name);
   });
   steps.step(1, [key] {

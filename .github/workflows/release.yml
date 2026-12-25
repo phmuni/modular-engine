@@ -94,7 +94,7 @@ jobs:
         run: |
           cat > notes.md <<'EOF'
           Prebuilt engine: the launcher, the Lua runner and the project templates. Unpack it anywhere and run
-          `bin/launcher/launcher` to create a project. Lua projects need nothing else; C++ and mixed projects need
+          `bin/launcher/launcher` to create a project. Lua projects need nothing else; projects with C++ need
           CMake and a C++ compiler, and download the engine sources of this version.
 
           macOS: the programs are not signed. If macOS refuses to open them, run

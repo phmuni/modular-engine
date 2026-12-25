@@ -1,4 +1,4 @@
--- Drives an example game (the Lua, C++ and mixed templates have the same screens): main menu -> Options -> Back ->
+-- Drives an example game (in Lua, or with C++ too: the screens are the same): main menu -> Options -> Back ->
 -- Play -> pause menu (Resume, and its Options) -> game over (Try again, Main menu) -> Play again.
 local smoke = dofile(os.getenv("SMOKE_DIR") .. "/common.lua") -- the folder of these scripts, set by smoke_templates.py
 

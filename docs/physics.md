@@ -104,7 +104,7 @@ const uint32_t mask = engine.physics().layers().maskOf({"enemy", "static"});
 auto hit = engine.physics().raycast(origin, direction, 50.0f, nullptr, mask);
 ```
 
-In a Lua project the layers live in `project.json`, and scripts can change them at run time:
+A project keeps its layers in `project.json`, and code and scripts can change them at run time:
 
 ```json
 { "name": "MyGame", "layers": { "names": ["water"], "ignore": [["enemy", "enemy"], ["projectile", "player"]] } }
@@ -119,7 +119,7 @@ local hit = physics.raycast(origin, direction, 50, { layers = { "enemy", "static
 A layer is saved in scenes by its name (`"layer": "enemy"` in `RigidBody`, `CharacterController` and `Collision`), so
 defining layers in another order never breaks a scene; a name nothing defines counts as "default". The layers
 themselves and the matrix are also in a scene file when they are not the default (`"layers"`, in the format of
-`project.json`), written as they stand when saving. The project (`project.json`, or `engine.physics().layers()` in `setup`) is the
+`project.json`), written as they stand when saving. The project (`project.json`, and what `setup` changes with `engine.physics().layers()`) is the
 base and a scene is merged into it on load: it can add layers and switch pairs off, but not remove a layer or switch a
 pair back on that the base turned off. The next scene load starts from the base again (unless code changed the layers
 in between, which then become the base), so layers do not pile up; scenes without the key load as before. The

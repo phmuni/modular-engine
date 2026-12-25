@@ -9,6 +9,7 @@
 #include "components/parent.h"
 #include "components/transform.h"
 #include "foundation/config.h"
+#include "foundation/developerTools.h"
 #include "foundation/logger.h"
 #include "foundation/profiler.h"
 #include "rendering/resources/clipSampling.h"
@@ -1137,6 +1138,8 @@ bool AnimationSystem::replaceGraph(const std::string &path, const nlohmann::json
 }
 
 void AnimationSystem::reloadChangedGraphs() {
+  if (!DeveloperTools::enabled()) // the files of a game for players do not change
+    return;
   // A couple of times a second: a file edited while the game runs (or the editor is open) is read again
   if (++m_graphCheck < 30)
     return;

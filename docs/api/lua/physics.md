@@ -106,7 +106,7 @@ Returns `RaycastHit|nil`.
 
 ### `physics.addLayer(name)`
 
-Defines a collision layer (up to 32 in all; "default", "static", "player", "enemy", "projectile" and "trigger" always exist). Layers are for entity.layer, `layer =` in engine.create and the editor's dropdowns; a Lua project can also list them in project.json: `"layers": { "names": ["water"], "ignore": [["enemy", "enemy"]] }`.
+Defines a collision layer (up to 32 in all; "default", "static", "player", "enemy", "projectile" and "trigger" always exist). Layers are for entity.layer, `layer =` in engine.create and the editor's dropdowns; a project can also list them in project.json: `"layers": { "names": ["water"], "ignore": [["enemy", "enemy"]] }`.
 
 | Argument | Type | |
 | --- | --- | --- |

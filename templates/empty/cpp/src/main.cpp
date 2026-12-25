@@ -1,57 +1,31 @@
-// MyGame: an empty project on Keep. The level (assets/scenes/level.json) has a camera, a light, a sky and a
-// floor; press F2 while it runs for the editor (click to select, W/E/R/T for the gizmos, Settings to save the scene).
-// The functions below are the game's lifecycle: fill them in.
+// MyGame: the C++ side of the game, next to its Lua scripts (assets/scripts), which reload when saved with no rebuild.
+// Both use the same API. project.json says where the game starts, the same as in a project with no C++: its scene, its
+// game script, its input bindings, its window and graphics.
 
-#include "engine/engine.h"
+#include "engine/project.h"
 #include "foundation/logger.h"
-#include "systems/app/inputSystem.h"
+#include "scripting/scriptSystem.h"
+#include <sol/sol.hpp> // to hand C++ functions to Lua scripts
 
 class MyGame : public App {
 public:
-  // Once, after the engine started: window, input, UI, then the first scene.
+  // Once, after the engine started and before the scenes load.
   void setup(Engine &engine) override {
-    engine.setWindowTitle("MyGame");
-    engine.setGameName("MyGame"); // the folder the saved data (engine.save().values()) is kept in
-    // engine.ui().pauseMenu(true); // uncomment for an Escape menu: assets/ui/pauseMenu.rml (Resume, Options, Quit)
+    // A component of the game's own (a plain struct): saved in scenes, and in the editor's Properties panel
+    // engine.registerComponent<Health>("Health").field("current", &Health::current);
 
-    // Bindings of actions and axes (engine.input().bindAction / bindAxis) go here; assets/input.json (if there)
-    // replaces them, no rebuild needed
-    engine.input().loadBindings("input.json");
-
-    engine.loadGameLayer("game.json");
-    engine.loadScene("scenes/level.json"); // its entities arrive in onSceneLoaded
+    // A C++ function for the scripts, which call it as hello()
+    engine.scripts().lua()["hello"] = [] { LOG_I("[MyGame] Hello from C++"); };
   }
 
-  // After a scene has loaded: find its entities, spawn more (engine.create, engine.spawn).
-  void onSceneLoaded(Engine &engine, const std::string &scene) override {
-    (void)engine;
-    LOG_I("[MyGame] Loaded %s", scene.c_str());
-  }
-
-  // After the editor's Stop: the scene is back as it was at Play and what the game made (engine.create, engine.spawn)
-  // is gone, so start over as after a load.
-  void onPlayStopped(Engine &engine) override { onSceneLoaded(engine, "scenes/level.json"); }
-
-  // Every frame; deltaTime is in seconds.
+  // Every frame; deltaTime is the seconds of game time it took (it stands still while the game is paused).
   void update(Engine &engine, float deltaTime) override {
     (void)engine;
     (void)deltaTime;
   }
+
+  // Also there to override: onSceneLoaded(engine, path), after a scene arrives and before the game script starts, and
+  // onPlayStopped(engine), after the editor's Stop, for what this class keeps in its own members.
 };
 
-int main(int argc, char **argv) {
-  // --screenshot, --benchmark, --deterministic and --save-scene work in every game
-  const Engine::CommandLine commandLine = Engine::parseCommandLine(argc, argv);
-
-  Engine engine;
-  if (!engine.initialize())
-    return 1;
-  engine.applyCommandLine(commandLine);
-
-  // Game components (plain structs) are registered here with engine.registerComponent<T>("Name"): they are then saved
-  // in scene files and editable in the Properties panel.
-
-  MyGame game;
-  engine.run(game);
-  return 0;
-}
+int main(int argc, char **argv) { return runProject<MyGame>(argc, argv); }

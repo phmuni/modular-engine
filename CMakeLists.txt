@@ -1,8 +1,8 @@
-cmake_minimum_required(VERSION 3.14)
+cmake_minimum_required(VERSION 3.19)
 project(Keep C CXX)
 
 # Built on its own, this also builds the examples (bin/engine). A game includes it with add_subdirectory (or
-# FetchContent) and gets the keep library and keep_add_game(); see templates/game.
+# FetchContent) and gets the keep library and keep_add_game(); see templates/cpp.
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   set(KEEP_TOP_LEVEL ON)
 else()
@@ -41,6 +41,38 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
     set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3")
   endif()
 endif()
+
+# --- No paths of this computer in the programs ---
+# __FILE__ (the log's, the asserts of the libraries) is the source's whole path, with the name of who built it: kept
+# relative to the engine or to the game's project, and to ~ for what is elsewhere. For the libraries below too, and for
+# games (keep_add_game).
+if(WIN32)
+  set(KEEP_HOME_DIR "$ENV{USERPROFILE}")
+else()
+  set(KEEP_HOME_DIR "$ENV{HOME}")
+endif()
+set(KEEP_PATH_OPTIONS "")
+if(MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  foreach(folder "${KEEP_HOME_DIR}" "${CMAKE_BINARY_DIR}" "${CMAKE_SOURCE_DIR}" "${ENGINE_DIR}")
+    if(folder)
+      file(TO_NATIVE_PATH "${folder}" folder)
+      list(APPEND KEEP_PATH_OPTIONS "/d1trimfile:${folder}")
+    endif()
+  endforeach()
+else()
+  if(MSVC) # clang-cl
+    set(to_clang "/clang:")
+  endif()
+  if(KEEP_HOME_DIR)
+    file(TO_CMAKE_PATH "${KEEP_HOME_DIR}" home)
+    list(APPEND KEEP_PATH_OPTIONS "${to_clang}-fmacro-prefix-map=${home}/=~/")
+  endif()
+  list(APPEND KEEP_PATH_OPTIONS "${to_clang}-fmacro-prefix-map=${CMAKE_BINARY_DIR}/=build/"
+       "${to_clang}-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=" "${to_clang}-fmacro-prefix-map=${ENGINE_DIR}/=")
+  list(REMOVE_DUPLICATES KEEP_PATH_OPTIONS)
+endif()
+set(KEEP_PATH_OPTIONS "${KEEP_PATH_OPTIONS}" CACHE INTERNAL "Keep this computer's paths out of the programs")
+add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>:${KEEP_PATH_OPTIONS}>")
 
 # --- CPM ---
 include("${ENGINE_DIR}/cmake/CPM.cmake")
@@ -366,10 +398,6 @@ target_compile_definitions(keep PUBLIC GLM_FORCE_DEPTH_ZERO_TO_ONE)
 if(NOT KEEP_DEVELOPER_TOOLS)
   target_compile_definitions(keep PRIVATE KEEP_NO_DEVELOPER_TOOLS)
 endif()
-if(APPLE) # for --validation: the layer is not carried by a game, as the driver is
-  target_compile_definitions(keep PRIVATE
-                             "KEEP_VULKAN_LAYERS=\"${KEEP_VULKAN_SDK}/share/vulkan/explicit_layer.d\"")
-endif()
 target_link_libraries(keep PUBLIC
     SDL3::SDL3
     glm::glm
@@ -408,27 +436,32 @@ endif()
 # An executable linked with the engine, built into OUTPUT_DIR (the game's bin/ folder, next to its assets/ folder).
 # Next to it go SDL's shared library and bin/engine-assets: the shaders, fonts, pause menu and basic models the
 # engine itself loads, which it looks for there when the game's own assets/ folder does not have them. A game folder
-# is then complete: copy bin/ and assets/ to ship it. ENGINE_ASSETS_IN_PLACE skips that copy, for the engine's own
+# is then complete: bin/, assets/ and project.json. ENGINE_ASSETS_IN_PLACE skips that copy, for the engine's own
 # examples.
 # KEEP_GAME_OUTPUT_DIR (a cache variable, for a game built on its own) replaces OUTPUT_DIR: the launcher's
 # Export builds a Release into its own folder this way, so the game's bin/ keeps the build it was playing.
 function(keep_add_game target)
-  cmake_parse_arguments(GAME "ENGINE_ASSETS_IN_PLACE" "OUTPUT_DIR" "SOURCES" ${ARGN})
+  cmake_parse_arguments(GAME "ENGINE_ASSETS_IN_PLACE;FOR_PLAYERS" "OUTPUT_DIR" "SOURCES" ${ARGN})
   if(KEEP_GAME_OUTPUT_DIR)
     set(GAME_OUTPUT_DIR "${KEEP_GAME_OUTPUT_DIR}")
   elseif(NOT GAME_OUTPUT_DIR)
     set(GAME_OUTPUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/bin")
   endif()
+  if(NOT KEEP_DEVELOPER_TOOLS)
+    set(GAME_FOR_PLAYERS TRUE)
+  endif()
   add_executable(${target} ${GAME_SOURCES})
+  target_compile_options(${target} PRIVATE ${KEEP_PATH_OPTIONS})
   if(WIN32)
     target_sources(${target} PRIVATE "${KEEP_ICON_RC}") # the icon of the .exe
   endif()
   target_link_libraries(${target} PRIVATE keep)
-  # SDL's library is looked for next to the executable too, so a game folder works wherever it is copied
+  # SDL's library is looked for next to the executable, where it is copied, so a game folder works wherever it goes; and
+  # only there: CMake would add the folder it was built in, a path of this computer
   if(APPLE)
-    set_target_properties(${target} PROPERTIES BUILD_RPATH "@executable_path" INSTALL_RPATH "@executable_path")
+    set_target_properties(${target} PROPERTIES INSTALL_RPATH "@executable_path" BUILD_WITH_INSTALL_RPATH ON)
   elseif(UNIX)
-    set_target_properties(${target} PROPERTIES BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN")
+    set_target_properties(${target} PROPERTIES INSTALL_RPATH "$ORIGIN" BUILD_WITH_INSTALL_RPATH ON)
   endif()
   set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${GAME_OUTPUT_DIR}")
   foreach(config Debug Release RelWithDebInfo MinSizeRel)
@@ -439,6 +472,16 @@ function(keep_add_game target)
   add_custom_command(TARGET ${target} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:SDL3::SDL3>" "$<TARGET_FILE_DIR:${target}>")
   keep_copy_vulkan(${target})
+  if(GAME_FOR_PLAYERS)
+    if(APPLE)
+      target_link_options(${target} PRIVATE -Wl,-no_exported_symbols) # strip leaves what a program exports
+    endif()
+    if(CMAKE_STRIP AND NOT MSVC) # no names of the source's functions; Visual Studio keeps them in a .pdb apart
+      add_custom_command(TARGET ${target} POST_BUILD COMMAND ${CMAKE_STRIP} "$<TARGET_FILE:${target}>")
+    endif()
+  else()
+    keep_copy_validation_layer(${target})
+  endif()
   if(NOT GAME_ENGINE_ASSETS_IN_PLACE)
     set(engine_assets "$<TARGET_FILE_DIR:${target}>/engine-assets")
     # copyAssetFolder.cmake instead of "cmake -E copy_directory": it leaves out the .DS_Store files macOS scatters
@@ -455,6 +498,26 @@ function(keep_add_game target)
     COMMAND ${CMAKE_COMMAND} -E echo "Build completed! Executable: $<TARGET_FILE:${target}>")
 endfunction()
 
+# keep_add_project()
+#
+# The game of the project (docs/projects.md) whose CMakeLists.txt calls it: every .cpp in src/, built into bin/ next to
+# assets/ and project.json. The program has project.json's "name", or the folder's when that cannot name a file.
+function(keep_add_project)
+  set(project_file "${CMAKE_CURRENT_SOURCE_DIR}/project.json")
+  if(NOT EXISTS "${project_file}")
+    message(FATAL_ERROR "There is no ${project_file}: docs/projects.md says what goes in it")
+  endif()
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${project_file}") # another name is another program
+  file(READ "${project_file}" project_json)
+  string(JSON name ERROR_VARIABLE no_name GET "${project_json}" name)
+  if(no_name OR name STREQUAL "" OR name MATCHES "^\\.\\.?$" OR name MATCHES "[/\\:*?\"<>|]")
+    get_filename_component(name "${CMAKE_CURRENT_SOURCE_DIR}" NAME)
+  endif()
+  file(GLOB_RECURSE sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
+  keep_add_game(game OUTPUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/bin" SOURCES ${sources})
+  set_target_properties(game PROPERTIES OUTPUT_NAME "${name}")
+endfunction()
+
 # --- Examples ---
 if(KEEP_BUILD_EXAMPLES)
   keep_add_game(engine OUTPUT_DIR "${KEEP_BIN_DIR}" SOURCES "${ENGINE_DIR}/examples/main.cpp"
@@ -462,12 +525,12 @@ if(KEEP_BUILD_EXAMPLES)
 endif()
 
 # --- Tools ---
-# bin/runner: the prebuilt player of Lua projects, copied (with its engine-assets and SDL) into each Lua project's bin/
+# bin/runner: the prebuilt program of the projects with no C++, copied (with its engine-assets and SDL) into each Lua project's bin/
 if(KEEP_BUILD_TOOLS)
   keep_add_game(runner OUTPUT_DIR "${KEEP_BIN_DIR}/runner" SOURCES "${ENGINE_DIR}/runner/main.cpp")
   # bin/runner-player: the same, for players: the launcher's Export ships it. Its developer's tools (developerTools.h)
   # are always off, whatever project.json says
-  keep_add_game(runner-player OUTPUT_DIR "${KEEP_BIN_DIR}/runner-player"
+  keep_add_game(runner-player FOR_PLAYERS OUTPUT_DIR "${KEEP_BIN_DIR}/runner-player"
                           SOURCES "${ENGINE_DIR}/runner/main.cpp")
   target_compile_definitions(runner-player PRIVATE KEEP_PLAYER_RUNNER)
   # bin/launcher: creates, builds and plays projects; finds the templates two folders up

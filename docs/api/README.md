@@ -31,6 +31,7 @@ The game API in Lua and in C++. Both are the same code: a Lua function converts 
 | | |
 | --- | --- |
 | [App](cpp/App.md) | The game's own class: what the engine calls |
+| [Project](cpp/Project.md) | `project.json` as C++ sees it, and `runProject`, a game's `main` |
 | [Engine](cpp/Engine.md) | Start-up, scenes, entities and components, and the way to everything below |
 | [GameEntity](cpp/GameEntity.md) | One entity: transform, looks, physics, animation, combat (Lua: `Entity`) |
 | [GameCamera](cpp/GameCamera.md) | `engine.camera()`: follow, lock-on, shake |

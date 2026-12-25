@@ -13,7 +13,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![C++](https://img.shields.io/badge/C%2B%2B-Modern-00599C?logo=c%2B%2B)](https://isocpp.org/)
-[![CMake](https://img.shields.io/badge/CMake-3.14%2B-064F8C?logo=cmake)](https://cmake.org/)
+[![CMake](https://img.shields.io/badge/CMake-3.19%2B-064F8C?logo=cmake)](https://cmake.org/)
 [![Vulkan](https://img.shields.io/badge/Vulkan-1.3-A41E22?logo=vulkan)](https://www.vulkan.org/)
 
 Shape your world in the editor, bring it to life in Lua or C++, and export a game of your own.<br/>
@@ -54,7 +54,7 @@ Rendering, physics, animation, audio, navigation and UI come in the box. Open so
 
 ### Prerequisites
 
-- **Git**, **CMake 3.14+** and a **C++17 compiler**
+- **Git**, **CMake 3.19+** and a **C++17 compiler**
 - A graphics card and driver with **Vulkan 1.3**
   - **Windows and Linux:** any from about 2018 on, with an up-to-date driver
   - **macOS:** Apple Silicon, macOS 26 or newer, and the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home#mac) to build ([details](docs/development.md#the-gpu-layer)). Players install nothing
@@ -76,7 +76,7 @@ The first build downloads the dependencies, so it needs internet and takes sever
 ./bin/launcher/launcher
 ```
 
-The launcher creates a project in Lua, C++ or both, opens it in the editor and exports it. A script is as small as this
+The launcher creates a project in Lua, or with C++ too, opens it in the editor and exports it. A script is as small as this
 one, which turns the entity it is on:
 
 ```lua

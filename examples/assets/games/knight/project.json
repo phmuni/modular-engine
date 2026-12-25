@@ -1,5 +1,5 @@
 {
   "name": "Knight",
-  "game": "game.json",
-  "scene": "scenes/character.json"
+  "game": "games/knight/game.json",
+  "scene": "games/knight/scenes/character.json"
 }

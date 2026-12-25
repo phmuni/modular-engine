@@ -24,6 +24,7 @@
 #include "engine/gameEntity.h"
 #include "engine/playerSettings.h"
 #include "foundation/config.h"
+#include "foundation/developerTools.h"
 #include "foundation/logger.h"
 #include "scripting/scriptOwnership.h"
 #include "systems/app/inputSystem.h"
@@ -258,6 +259,8 @@ struct ScriptSystem::Impl : LuaHost {
 
   // Scripts whose file changed are loaded again: their functions are replaced, entities keep their fields
   void reloadChanged() {
+    if (!DeveloperTools::enabled()) // the files of a game for players do not change
+      return;
     modules.reloadChanged(); // first: a script loaded again may use what is new in one
     auto reload = [&](Instance &instance, const sol::object &self) {
       if (modifiedTime(instance.path) == instance.loadedTime)

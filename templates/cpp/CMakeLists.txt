@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.14)
+cmake_minimum_required(VERSION 3.19)
 project(MyGame C CXX)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -17,6 +17,5 @@ else()
   FetchContent_MakeAvailable(keep)
 endif()
 
-# The game: src/*.cpp, built into bin/ next to assets/. bin/ and assets/ together are the game to ship.
-file(GLOB_RECURSE GAME_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
-keep_add_game(MyGame OUTPUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/bin" SOURCES ${GAME_SOURCES})
+# The game: src/*.cpp, built into bin/ under the name project.json gives it
+keep_add_project()

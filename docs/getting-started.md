@@ -17,17 +17,18 @@ The first build downloads the dependencies and takes several minutes.
 ./bin/launcher/launcher
 ```
 
-**New project** asks for a name, a folder, the kind and what to start from. From a terminal:
+**New project** asks for a name, a folder, the code and what to start from. From a terminal:
 
 ```bash
 ./bin/launcher/launcher --create ~/Games/Dodge lua --empty
 ```
 
-| Kind | Choose it when |
+| Code | Choose it when |
 | --- | --- |
 | `lua` | You want to start fast: nothing to compile, and scripts reload when saved |
-| `cpp` | You want the whole game in C++, with your own components and systems |
-| `mixed` | You want scripts for the game's rules and C++ for the heavy parts |
+| `cpp` | You want C++ too, for your own components and systems or for the whole game; scripts are there if you want them |
+
+Not sure? Take `lua`: [C++ can be added later](projects.md#adding-c-to-a-project), with the game as it is.
 
 Without `--empty` the project starts as a small finished game (walk, jump, collect coins), good for reading.
 
@@ -39,7 +40,7 @@ A Lua project runs at once:
 cd ~/Games/Dodge && ./bin/Dodge
 ```
 
-A C++ one is built first, also after each change:
+One with C++ is built first, also after each change to it:
 
 ```bash
 cd ~/Games/Dodge && cmake -B build && cmake --build build --config Release -j 8 && ./bin/Dodge
@@ -63,6 +64,6 @@ which stays loaded when the scene changes.
 ./bin/launcher/launcher --export ~/Games/Dodge ~/Desktop
 ```
 
-The result has no editor, sources or debug keys ([details](projects.md#creating-a-game)).
+The result has no editor, sources or debug keys ([details](projects.md#exporting-updating-and-building)).
 
 Next: a first game, [in Lua](first-game-lua.md) or [in C++](first-game-cpp.md).

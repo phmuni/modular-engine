@@ -1,0 +1,5 @@
+{
+  "name": "SpaceAliens",
+  "scene": "games/aliens/scene.json",
+  "script": "games/aliens/scripts/game.lua"
+}

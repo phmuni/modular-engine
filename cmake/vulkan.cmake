@@ -70,3 +70,22 @@ function(keep_copy_vulkan target)
       COMMAND ${CMAKE_COMMAND} -E copy_if_different "${KEEP_ROOT}/cmake/kosmickrisp_icd.json" "${folder}/driver.json")
   endif()
 endfunction()
+
+# For --validation on macOS, where the layer stays in the SDK: a manifest that says where, in <the program's
+# folder>/vulkan/layers. Not in a program for players, who have neither the option nor the SDK.
+if(APPLE AND EXISTS "${KEEP_VULKAN_SDK}/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json")
+  file(READ "${KEEP_VULKAN_SDK}/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json" manifest)
+  string(REGEX REPLACE "\"library_path\": \"[^\"]*/([^\"/]*)\"" "\"library_path\": \"${KEEP_VULKAN_SDK}/lib/\\1\""
+         manifest "${manifest}")
+  set(KEEP_VALIDATION_LAYER "${CMAKE_BINARY_DIR}/VkLayer_khronos_validation.json" CACHE INTERNAL "The layer's manifest")
+  file(WRITE "${KEEP_VALIDATION_LAYER}" "${manifest}")
+endif()
+
+function(keep_copy_validation_layer target)
+  if(APPLE AND KEEP_VALIDATION_LAYER)
+    set(folder "$<TARGET_FILE_DIR:${target}>/vulkan/layers")
+    add_custom_command(TARGET ${target} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E make_directory "${folder}"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${KEEP_VALIDATION_LAYER}" "${folder}")
+  endif()
+endfunction()

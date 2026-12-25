@@ -4,15 +4,14 @@ Values that stay between runs, and save slots. Part of the [documentation](READM
 
 A small key-value store keeps a game's progress (level reached, best score, unlocked items) and settings between runs.
 It is a JSON file, `save.json`, in the user's preferences folder for the game (on macOS
-`~/Library/Application Support/Keep/<game>/`; SDL picks the folder on each system). Name the game once at
-start-up (`setGameName`; the Lua runner uses `project.json`'s `name`), because the folder follows the name. Changes are
+`~/Library/Application Support/Keep/<game>/`; SDL picks the folder on each system). The folder
+follows `project.json`'s `"name"` (`setGameName` in a program without one). Changes are
 kept in memory and written when the game quits and on `write()`; the file is replaced atomically (a temp file, then a
 rename), so a crash cannot leave half of it. Runs with `--deterministic` keep the data in memory and never touch the
 file, so regression tests stay repeatable.
 
 ```cpp
 void setup(Engine& engine) override {
-    engine.setGameName("MyGame");
     auto& save = engine.save().values();
     best = static_cast<int>(save.getNumber("bestScore", 0));
 }

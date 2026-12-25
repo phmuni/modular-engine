@@ -71,6 +71,8 @@ EditorUISystem::EditorUISystem(SDL_Window *window) : m_window(window) {
   IMGUI_CHECKVERSION();
   ImGui::CreateContext();
   ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable; // the panels dock around the Game view
+  if (!Engine::developerTools())
+    ImGui::GetIO().IniFilename = nullptr; // no editor, so no layout of its panels to leave on the player's disk
   KeepStyle::apply();
   g_baseStyle = ImGui::GetStyle();
 

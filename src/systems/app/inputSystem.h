@@ -226,8 +226,7 @@ private:
   void setDefaultToggleKeyBinds();
 
   std::unordered_map<SDL_Scancode, Toggle> m_toggleKeyBinds;
-  // Those of the defaults that are the developer's (all but F5's stats): off with the developer's tools
-  // (developerTools.h)
+  // The defaults the game has not taken for itself: off with the developer's tools (developerTools.h)
   std::unordered_set<SDL_Scancode> m_developerKeys;
   std::unordered_map<SDL_Scancode, bool> m_prevKeyState;
 

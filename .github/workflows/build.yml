@@ -119,25 +119,22 @@ jobs:
           [ -f "$launcher.exe" ] && launcher="$launcher.exe"
           "$launcher" --create "$RUNNER_TEMP/LuaGame" lua
           "$launcher" --create "$RUNNER_TEMP/CppGame" cpp
-          "$launcher" --create "$RUNNER_TEMP/MixedGame" mixed
           "$launcher" --create "$RUNNER_TEMP/EmptyLua" lua --empty
-          "$launcher" --create "$RUNNER_TEMP/EmptyCpp" cpp --empty
-          "$launcher" --create "$RUNNER_TEMP/EmptyMixed" mixed --empty
           ls "$RUNNER_TEMP/LuaGame/bin"
           test -f "$RUNNER_TEMP/EmptyLua/assets/scenes/level.json"
-          test -f "$RUNNER_TEMP/EmptyMixed/assets/scripts/game.lua"
+          test -f "$RUNNER_TEMP/CppGame/src/main.cpp"
           test ! -e "$RUNNER_TEMP/EmptyLua/assets/prefabs/coin.json"
 
-      - name: Build the C++ + Lua game against this checkout
+      - name: Build the C++ game against this checkout
         shell: bash
         run: |
-          cmake -S "$RUNNER_TEMP/MixedGame" -B "$RUNNER_TEMP/MixedGame/build" -DCMAKE_BUILD_TYPE=Release \
+          cmake -S "$RUNNER_TEMP/CppGame" -B "$RUNNER_TEMP/CppGame/build" -DCMAKE_BUILD_TYPE=Release \
             ${{ matrix.toolset && format('-T {0}', matrix.toolset) || '' }}
-          cmake --build "$RUNNER_TEMP/MixedGame/build" --config Release --parallel 4
-          ls "$RUNNER_TEMP/MixedGame/bin"
+          cmake --build "$RUNNER_TEMP/CppGame/build" --config Release --parallel 4
+          ls "$RUNNER_TEMP/CppGame/bin"
 
-      # Runs the six projects created above and drives their screens (main menu, Options, pause menu, game over) with
-      # --script (tools/smoke/*.lua); the C++ ones are built here when the step above has not (see the script's header).
+      # Runs the projects created above and drives their screens (main menu, Options, pause menu, game over) with
+      # --script (tools/smoke/*.lua); the C++ one is built here when the step above has not (see the script's header).
       - name: Smoke test of the projects' menus (virtual screen, software Vulkan)
         if: runner.os == 'Linux'
         env:

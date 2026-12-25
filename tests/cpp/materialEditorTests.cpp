@@ -53,6 +53,10 @@ TEST_CASE(editor_asks_before_quitting_with_unsaved_changes) {
     CHECK(engine.find("Child").setParent(engine.find("Parent")));
     engine.editing().endCheckpoint();
     CHECK(engine.editing().isSceneDirty());
+    Engine::setDeveloperTools(false);
+    CHECK(!editor.askBeforeQuit(engine)); // a game for players just closes
+    Engine::setDeveloperTools(true);
+    CHECK(!editor.quitPromptOpen());
     CHECK(editor.askBeforeQuit(engine)); // stays open and asks
     CHECK(editor.quitPromptOpen());
   });
