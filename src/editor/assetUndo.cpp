@@ -35,6 +35,10 @@ void EditorUISystem::commitAssetEdit(Engine &engine) {
   } else if (step.kind == "shadergraph" && m_shaderGraph.showing(step.asset)) {
     pushed = m_assetHistory.commitEdit(m_shaderGraph.view().json(), m_shaderGraph.view().dirty(), true,
                                        engine.editing().undoSequence());
+  } else if (step.kind == "ui" && m_ui.document().asset() == step.asset) {
+    pushed = m_assetHistory.commitEdit(m_ui.document().state(), m_ui.document().dirty(),
+                                       !(m_ui.document().state() == std::any_cast<UiDocument::State>(step.before)),
+                                       engine.editing().undoSequence());
   } else {
     m_assetHistory.cancelEdit();
   }
@@ -68,6 +72,11 @@ void EditorUISystem::applyAssetStep(Engine &engine, const AssetHistory::Step &st
   if (step.kind == "shadergraph") {
     if (m_shaderGraph.showing(step.asset))
       m_shaderGraph.restore(std::any_cast<std::string>(undo ? step.before : step.after));
+    return;
+  }
+  if (step.kind == "ui") {
+    if (m_ui.document().asset() == step.asset)
+      m_ui.restore(std::any_cast<UiDocument::State>(undo ? step.before : step.after));
     return;
   }
   if (step.kind == "animator") {

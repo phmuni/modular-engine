@@ -3,6 +3,8 @@
 Documents, the HUD, menus, and the player's options. Part of the [documentation](README.md).
 
 - [Game UI](#game-ui)
+- [The UI Editor](#the-ui-editor)
+- [Files read again when saved](#files-read-again-when-saved)
 - [Menus](#menus)
 - [Menu documents and screens](#menu-documents-and-screens)
 - [A Controls screen](#a-controls-screen)
@@ -79,6 +81,57 @@ hud.items[#hud.items] = nil                          -- nil removes the last ele
 The table's top-level names are the variables a document may use (declare every one there: a new top-level name added later works for the model, but not for a document that was loaded before it); below that level a record's fields and an array's elements come and go freely, nested as deep as you like. A value is a number, a boolean, a string, a `vec3` (the record `x`, `y`, `z`), or a table: `{1, 2, 3}` is an array (so is `{}`), `{ a = 1 }` is a record. What `ui.model` returns is a reference: reading a number gives it, reading a table gives another reference (`hud.items[2].name`), and `#`, `ipairs`, `table.insert` and `table.remove` work on arrays, `pairs` on records. `ui.snapshot(hud.items)` copies one as plain Lua tables, `ui.findModel(name)` finds a model again, and `ui.removeModel(name)` removes it (the documents bound to it keep what they show and stop updating; references to it become errors). Event functions get the arguments the document wrote (numbers, booleans, strings).
 
 **RmlUi binds a document to its model while it loads, so the model must exist before `ui.load` of the documents that use it.** A document that was loaded first stays unbound: the engine says so in the log (`uses the data model "hud", which does not exist`), and `ui.unload` plus `ui.load` after making the model fixes it. Making a model again (a game script that runs again after Stop) puts the new values and events into the model that is there, and the documents already bound to it keep using it. The names the menus use (`pause_menu`, the menu documents' file names, `loading`) are taken. A model an entity script makes goes with that entity (removed after the documents it opened); a document that another holder keeps open when it goes keeps what it shows and stops updating. In C++ it is `engine.ui().model(name, initial, events)` with a `ModelValue` record ([`uiModel.h`](../src/systems/ui/uiModel.h)).
+
+## The UI Editor
+
+Screens can be put together in the editor. **Double-click a `.rml` in Assets** (or right-click there, **Create > UI**, for
+a new one) and it opens in the UI Editor, also in **View > UI Editor**. It edits the `.rml` and `.rcss` files themselves:
+what you do not touch stays as it was written, comments and spacing included, so the same file can go back and forth
+between the window and a text editor (**Open as text**).
+
+**The canvas** draws the document as the game would, at the size and the display scale chosen above it.
+
+| Do this | To get |
+|---|---|
+| Click an element, and click again | It is selected, then what is inside it |
+| Drag it, or a handle (`Shift`: along one axis) | It moves or changes size, in the unit its style has (`dp`, `px`, `%`) and from the side it is placed from |
+| Arrow keys (`Shift`: 10) | It moves by one |
+| `Escape`, `Delete`, `Ctrl` + `D`, `C`, `X`, `V` | What it is in is selected; delete, duplicate, copy, cut, paste |
+| Right-click | **Add here**, and what can be done to the element: duplicate, copy, put in a row or in a box, delete |
+| Drop a texture from Assets | A picture of it |
+| Wheel, right or middle drag, **Fit** | Zoom, pan, the whole page |
+
+Only an element whose Position is `absolute`, `fixed` or `relative` moves freely. The others are placed by the ones
+around them: drag them **in the tree**, on the left, to change their order or what they are in. **hide**, in a row under
+the mouse, takes an element off the canvas to reach what is behind it; the file does not change.
+
+**The panel on the right** has the element's id, classes, text, attributes and events (`data-event-click`...), and its style:
+
+- **Rule** is where the values are written: a rule of a style sheet, which all the elements it is about share (it says how
+  many are here), or this element only. **New rule...** adds one.
+- **State** picks when they apply: normal, or under the mouse, pressed, with the focus... The canvas shows it.
+- A value in gray comes from another rule or is the default. The `x` beside a value takes it out of the rule.
+- **Focus and mouse** has what a gamepad needs: which elements stop the focus and where each arrow goes
+  ([Menus with a gamepad or the keyboard](#menus-with-a-gamepad-or-the-keyboard)). For its look, choose the
+  `focus-visible` state.
+- **Others** takes any property that has no field.
+
+`Ctrl + S` saves the document and the sheets it changed, and `Ctrl + Z` undoes, with the rest of the editor. RmlUi's
+warnings about the document are counted above the canvas.
+
+The canvas has no game behind it: `{{ score }}` shows `score` (an option of the player's shows its value), a `data-for`
+shows three lines, a `data-if` shows its element, and a menu of several screens shows the one picked above. Rules inside
+`@media` are listed whether they apply or not.
+
+## Files read again when saved
+
+While a game is being made, a document that is loaded is read again when its `.rml`, or a style sheet it links, is
+saved, from the UI Editor or any other program: the running game shows it within a second. What the game did to its
+elements by id (`ui.text`, `ui.class`, `ui.style`, `ui.onClick`...) is done again on the new ones, and data models stay
+bound. A file with an error leaves the document as it was, with the reason in the log. In C++, pointers to the document's
+elements and listeners added to them through RmlUi itself do not survive: look the elements up when you need them, or use
+`engine.ui()`. The body of a document made with an RmlUi `template` has to be loaded again (`ui.unload`, `ui.load`) to show what
+changed in it; its style does not. An exported game does not watch its files.
 
 ## Menus
 

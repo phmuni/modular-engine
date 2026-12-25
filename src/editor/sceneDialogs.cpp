@@ -505,7 +505,7 @@ void SceneDialogs::drawQuit(Engine &engine) {
   for (const std::string &item : items)
     ImGui::BulletText("%s", item.c_str());
   // The ragdoll and animator files are saved from their own panels, which know what to write
-  const bool onlyScenesAndMaterials = std::none_of(items.begin(), items.end(), [](const std::string &item) {
+  const bool savedFromHere = std::none_of(items.begin(), items.end(), [](const std::string &item) {
     return item.rfind("Ragdoll ", 0) == 0 || item.rfind("Animator ", 0) == 0 || item.rfind("Shader graph ", 0) == 0;
   });
   const bool untitled = engine.editing().isSceneDirty("") && engine.activeScene().empty();
@@ -515,17 +515,15 @@ void SceneDialogs::drawQuit(Engine &engine) {
     ImGui::CloseCurrentPopup();
     engine.quit();
   };
-  ImGui::BeginDisabled(!onlyScenesAndMaterials || untitled);
+  ImGui::BeginDisabled(!savedFromHere || untitled);
   if (ImGui::Button("Save and quit")) {
-    bool saved = saveDirty(engine);
-    saved = m_editor.materials().saveDirty(engine) && saved;
-    if (saved)
+    if (m_editor.saveChanges(engine))
       quit();
     else
       m_editor.setStatus("Could not save everything: nothing was closed", true);
   }
   ImGui::EndDisabled();
-  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && (!onlyScenesAndMaterials || untitled))
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && (!savedFromHere || untitled))
     ImGui::SetTooltip(
         untitled ? "The scene has no file yet: Cancel and use Save As"
                  : "Save the ragdoll, animator and shader graph files from their panels, or quit without saving");

@@ -21,7 +21,8 @@ A game on [Keep](https://github.com/phmuni/keep), written in Lua: nothing to com
 - The game starts on a main menu (Play, Options, Quit), a round lasts until a meteor hits the player, and a game over
   screen (Try again, Main menu) shows the time. `game.lua` has the whole flow.
   The screens are documents in `assets/ui` with a `.rcss` for their style: `mainMenu.rml`, `gameOver.rml`,
-  `options.rml`, `controls.rml` and `loading.rml`, yours to edit (the title is in `mainMenu.rml`). `ui.menu("ui/mainMenu.rml", { escape = "none" })`
+  `options.rml`, `controls.rml` and `loading.rml`, yours to edit (the title is in `mainMenu.rml`): double-click one in the
+  editor's Assets panel for the UI Editor, or change it as text, and the running game shows it when it is saved. `ui.menu("ui/mainMenu.rml", { escape = "none" })`
   shows one, and a button with `data-event-click="action('play')"` calls `function onMenuAction(menu, name)` in
   `game.lua`. Opening a menu pauses the game under it; `open('ui/options.rml')` in a document shows another one over it
   (the Options screen is shared by the main menu and the pause menu, and opens Controls, where the player chooses the

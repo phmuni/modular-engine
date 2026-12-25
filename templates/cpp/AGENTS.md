@@ -26,7 +26,8 @@ what is built, Lua scripts for what reloads while the game runs. Read this file 
   - `assets/scenes/*.json`: levels (`"format": "keep-scene"`): entities, each with a name and components.
   - `assets/prefabs/*.json`: entities saved to a file, copied in with `engine.spawn("prefabs/x.json", position)`. A
     game component registered in `setup` keeps its fields in them.
-  - `assets/ui/*.rml` + `*.rcss`: screens and HUD (RmlUi: HTML-like markup and CSS).
+  - `assets/ui/*.rml` + `*.rcss`: screens and HUD (RmlUi: HTML-like markup and CSS). The editor's UI Editor edits these
+    same files, and a running game reads them again when they are saved.
   - `assets/input.json`: actions and axes ("moveX") mapped to keys, mouse and gamepad.
   - Files the editor makes and reads: `assets/materials/*.mat.json`, `*.shadergraph.json` and `*.glsl` (custom surface
     shaders), `assets/animators/*.json` (animation state machines).

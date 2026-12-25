@@ -917,6 +917,8 @@ void Engine::registerSystems() {
   m_systemManager.insert<StreamingSystem>(*this);
   m_systemManager.insert<AudioSystem>(m_componentManager);
   m_systemManager.insert<GameUISystem>(m_systemManager.getSystem<WindowSystem>().getWindow());
+  m_systemManager.getSystem<GameUISystem>().onReloaded(
+      [this](Rml::ElementDocument &document) { m_ui.reapply(document); });
   m_systemManager.insert<SaveData>();
   m_systemManager.insert<GameProgress>(m_systemManager.getSystem<SaveData>());
   m_systemManager.insert<PlayerSettings>(*this);

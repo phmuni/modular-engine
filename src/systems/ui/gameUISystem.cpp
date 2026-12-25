@@ -3,40 +3,23 @@
 #include "systems/ui/gameUISystem.h"
 
 #include "foundation/config.h"
+#include "foundation/developerTools.h"
 #include "foundation/logger.h"
 #include "rendering/renderer.h"
+#include "systems/ui/uiFiles.h"
+#include "systems/ui/uiPreview.h"
 #include "systems/ui/uiRenderer.h"
+#include "systems/ui/uiSource.h"
 #include <RmlUi/Core.h>
 #include <RmlUi/Debugger.h>
 #include <RmlUi_Platform_SDL.h>
 #include <algorithm>
+#include <filesystem>
+#include <optional>
+#include <vector>
 
 namespace {
-// Routes RmlUi's own warnings and errors into the engine log
-class LoggingSystemInterface final : public SystemInterface_SDL {
-public:
-  using SystemInterface_SDL::SystemInterface_SDL;
-
-  // The engine's time rather than the wall clock, so animations follow fixed-step runs too
-  double GetElapsedTime() override { return clock; }
-  double clock = 0.0;
-
-  bool LogMessage(Rml::Log::Type type, const Rml::String &message) override {
-    switch (type) {
-    case Rml::Log::LT_ERROR:
-    case Rml::Log::LT_ASSERT:
-      LOG_E("[GameUI] %s", message.c_str());
-      break;
-    case Rml::Log::LT_WARNING:
-      LOG_W("[GameUI] %s", message.c_str());
-      break;
-    default:
-      LOG_D("[GameUI] %s", message.c_str());
-      break;
-    }
-    return true;
-  }
-};
+constexpr Uint64 kLookEvery = 500; // milliseconds between two looks at the files of the documents
 
 bool isMouseEvent(Uint32 type) {
   return type == SDL_EVENT_MOUSE_MOTION || type == SDL_EVENT_MOUSE_BUTTON_DOWN || type == SDL_EVENT_MOUSE_BUTTON_UP ||
@@ -46,15 +29,119 @@ bool isMouseEvent(Uint32 type) {
 bool isKeyEvent(Uint32 type) {
   return type == SDL_EVENT_KEY_DOWN || type == SDL_EVENT_KEY_UP || type == SDL_EVENT_TEXT_INPUT;
 }
+
+// When a file was written; 0 if it is not there
+long long writtenAt(const std::string &path) {
+  std::error_code error;
+  const auto time = std::filesystem::last_write_time(std::filesystem::u8path(path), error);
+  return error ? 0 : static_cast<long long>(time.time_since_epoch().count());
+}
+
+// A document of the game and the files it is made of, to read again when one of them is saved
+struct Watched {
+  Rml::ObserverPtr<Rml::Element> document;
+  std::string path;
+  long long time = 0;
+  uiSource::Document source;
+  std::vector<std::pair<std::string, long long>> sheets;
+
+  void findSheets() {
+    sheets.clear();
+    const std::filesystem::path folder = std::filesystem::u8path(path).parent_path();
+    for (const uiSource::Element &element : source.elements())
+      if (element.tag == "link" && !element.attribute("href").empty()) {
+        const std::string sheet = (folder / std::filesystem::u8path(element.attribute("href"))).u8string();
+        sheets.emplace_back(sheet, writtenAt(sheet));
+      }
+  }
+};
 } // namespace
 
 struct GameUISystem::Impl {
   SDL_Window *window = nullptr;
-  std::unique_ptr<LoggingSystemInterface> system;
+  UiFiles files;
+  std::unique_ptr<UiLog> system;
   std::unique_ptr<UiRenderer> renderer;
+  std::unique_ptr<UiPreview> preview;
+  std::vector<Watched> watched;
+  Uint64 lookedAt = 0;
+  std::function<void(Rml::ElementDocument &)> reloaded;
   Rml::Context *context = nullptr;
   bool debuggerVisible = false;
   ViewRect view;
+
+  void watch(Rml::ElementDocument &document, const std::string &path) {
+    Watched one;
+    one.document = document.GetObserverPtr();
+    one.path = path;
+    one.time = writtenAt(path);
+    Rml::String text;
+    files.LoadFile(path, text);
+    one.source = uiSource::Document(std::move(text));
+    one.findSheets();
+    watched.push_back(std::move(one));
+  }
+
+  // The documents whose files were saved since they were read, as they are now. A document stays the one it was, so
+  // who has it (a menu, open or not) goes on with it: what is in it is read again, or its style alone.
+  void reloadSaved() {
+    watched.erase(std::remove_if(watched.begin(), watched.end(), [](const Watched &one) { return !one.document; }),
+                  watched.end());
+    for (Watched &one : watched) {
+      bool style = false;
+      for (auto &[sheet, time] : one.sheets)
+        if (const long long now = writtenAt(sheet); now != 0 && now != time) {
+          time = now;
+          style = true;
+        }
+      const long long now = writtenAt(one.path);
+      const bool saved = now != 0 && now != one.time;
+      if (!saved && !style)
+        continue;
+      auto &document = static_cast<Rml::ElementDocument &>(*one.document.get());
+      if (saved) {
+        one.time = now;
+        Rml::String text;
+        files.LoadFile(one.path, text);
+        uiSource::Document source(std::move(text));
+        if (!source.error().empty() || source.first("body") < 0) {
+          LOG_W("[GameUI] %s was saved, but cannot be read (%s): it stays as it was", one.path.c_str(),
+                source.error().empty() ? "it has no <body>" : source.error().c_str());
+          continue;
+        }
+        replaceBody(document, one.source, source);
+        one.source = std::move(source);
+        one.findSheets();
+      }
+      document.ReloadStyleSheet();
+      LOG_I("[GameUI] %s was saved: read again", one.path.c_str());
+      if (saved && reloaded)
+        reloaded(document);
+    }
+  }
+
+  static void replaceBody(Rml::ElementDocument &document, const uiSource::Document &before,
+                          const uiSource::Document &now) {
+    const uiSource::Element &body = now[now.first("body")];
+    if (body.find("template")) { // what is around the body is made from another file, only as the document is loaded
+      LOG_W("[GameUI] %s uses a template: load it again to see what changed in its body",
+            document.GetSourceURL().c_str());
+      return;
+    }
+    if (const int old = before.first("body"); old >= 0) {
+      const uiSource::Element &was = before[old];
+      if (body.inner.in(now.text()) == was.inner.in(before.text()) &&
+          body.open.in(now.text()) == was.open.in(before.text()))
+        return; // the head alone changed: the elements stay, with all the game did to them
+      for (const uiSource::Attribute &attribute : was.attributes)
+        if (!body.find(attribute.name) && attribute.name != "data-model")
+          document.RemoveAttribute(attribute.name);
+    }
+    for (const uiSource::Attribute &attribute : body.attributes)
+      if (attribute.name != "data-model") // it is bound to the one it had
+        document.SetAttribute(attribute.name, attribute.value);
+    document.SetInnerRML(body.inner.in(now.text()));
+  }
 };
 
 GameUISystem::GameUISystem(SDL_Window *window) : m_impl(std::make_unique<Impl>()) {
@@ -66,10 +153,11 @@ GameUISystem::GameUISystem(SDL_Window *window) : m_impl(std::make_unique<Impl>()
     impl.renderer.reset();
     return;
   }
-  impl.system = std::make_unique<LoggingSystemInterface>(window);
+  impl.system = std::make_unique<UiLog>(window);
 
   Rml::SetSystemInterface(impl.system.get());
   Rml::SetRenderInterface(impl.renderer.get());
+  Rml::SetFileInterface(&impl.files);
   Rml::Initialise();
 
   int width = 0, height = 0;
@@ -102,6 +190,8 @@ void GameUISystem::shutdown() {
     return;
   Rml::Shutdown(); // releases documents, fonts and textures through the renderer
   impl.context = nullptr;
+  impl.watched.clear();
+  impl.preview.reset();
   impl.renderer.reset();
   impl.system.reset();
 }
@@ -132,7 +222,21 @@ Rml::ElementDocument *GameUISystem::loadDocument(const std::string &path, bool s
   }
   if (show)
     document->Show();
+  if (DeveloperTools::enabled()) // the files of a game for players do not change
+    m_impl->watch(*document, resolved);
   return document;
+}
+
+void GameUISystem::onReloaded(std::function<void(Rml::ElementDocument &)> callback) {
+  m_impl->reloaded = std::move(callback);
+}
+
+UiPreview *GameUISystem::preview() {
+  if (!isAvailable())
+    return nullptr;
+  if (!m_impl->preview)
+    m_impl->preview = std::make_unique<UiPreview>(m_impl->files, *m_impl->system);
+  return m_impl->preview.get();
 }
 
 bool GameUISystem::processEvent(SDL_Event &event, bool mouseAllowed, bool keysAllowed) {
@@ -167,6 +271,10 @@ void GameUISystem::update(bool showDebugger, float seconds) {
   if (showDebugger != impl.debuggerVisible) {
     impl.debuggerVisible = showDebugger;
     Rml::Debugger::SetVisible(showDebugger);
+  }
+  if (const Uint64 now = SDL_GetTicks(); !impl.watched.empty() && now - impl.lookedAt >= kLookEvery) {
+    impl.lookedAt = now;
+    impl.reloadSaved();
   }
   impl.context->Update();
 }

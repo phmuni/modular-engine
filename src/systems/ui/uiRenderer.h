@@ -21,6 +21,8 @@ public:
 
   // Around Rml::Context::Render(): the UI is drawn over what the frame has in the renderer's view
   void begin(Renderer &renderer);
+  // Or into a texture of its own, over a color
+  void begin(gpu::Texture target, const glm::vec3 &background);
   void end();
   // How many clips were drawn, not found kept, since it was made
   uint64_t clipsDrawn() const { return m_clipsDrawn; }
@@ -66,9 +68,15 @@ private:
   };
 
   Shader m_plain, m_gradient, m_clipShape, m_copy, m_colors, m_blur, m_shadow;
-  Renderer *m_renderer = nullptr; // between begin() and end()
-  glm::ivec2 m_corner{0};         // where the view is in the window, from the bottom left
-  glm::ivec2 m_size{0};           // the view's, and so every layer's
+  // Between begin() and end(): the frame that is drawn over, or the texture
+  Renderer *m_renderer = nullptr;
+  gpu::Texture m_target;
+  glm::vec3 m_background{0.0f};
+  bool m_targetDrawn = false;
+  bool drawing() const { return m_renderer || m_target; }
+  void start(glm::ivec2 size);
+  glm::ivec2 m_corner{0}; // where the view is in the window, from the bottom left
+  glm::ivec2 m_size{0};   // the view's, and so every layer's
 
   std::vector<Layer> m_layers; // m_layerCount of them in use
   size_t m_layerCount = 0;

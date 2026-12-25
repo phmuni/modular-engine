@@ -362,6 +362,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   // The material previews the panels asked for last frame, drawn before the panels show them
   if (m_materialPreview)
     m_materialPreview->update(systemManager.getSystem<ResourceSystem>());
+  m_ui.drawPreview(engine);
   // What the game destroyed (a script's destroy, an area streamed out) leaves the selection, so no panel adds a
   // component to, or drags, an entity that is gone
   const bool selectionDead = (selectedEntity != -1 && !entityManager.isAlive(selectedEntity)) ||
@@ -473,6 +474,10 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     m_shaderGraph.draw(engine, systemManager, componentManager, m_uiScale);
   else
     m_shaderGraph.releaseKeys();
+  if (panels && m_ui.wantsDrawing())
+    m_ui.draw(engine, m_uiScale);
+  else
+    m_ui.releaseKeys();
   renderPlayToolbar(engine, systemManager);
   m_gizmo.newFrame();
   m_gizmo.updateBodyGrab(engine, m_viewForEditor);

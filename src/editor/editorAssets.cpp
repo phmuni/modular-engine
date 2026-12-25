@@ -136,6 +136,18 @@ void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManag
     }
     return;
   }
+  if (event.type == AssetBrowser::Event::Type::CreateUi) {
+    const std::string created = UiWindow::createFile(event.path);
+    if (created.empty()) {
+      setStatus("Could not create a UI file", true);
+      return;
+    }
+    m_assets.refresh();
+    m_assets.reveal(created);
+    openUi(created);
+    setStatus("Created " + created);
+    return;
+  }
   if (event.type == AssetBrowser::Event::Type::CreateShaderGraph) {
     const std::string created = createShaderGraphFile(event.path);
     if (!created.empty()) {
@@ -196,6 +208,12 @@ void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManag
   case Kind::Shader:
     if (isShaderGraphPath(event.path))
       openShaderGraph(engine, event.path);
+    else
+      openInEditor(EngineConfig::resolveAsset(event.path));
+    break;
+  case Kind::UI:
+    if (std::filesystem::u8path(event.path).extension() == ".rml")
+      openUi(event.path);
     else
       openInEditor(EngineConfig::resolveAsset(event.path));
     break;

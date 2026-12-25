@@ -56,6 +56,8 @@ public:
   const std::vector<std::string> &recent() const { return m_recent; }
   void remember(const std::string &path);
 
+  // Saves every open scene with unsaved changes that has a file; false if one has no file yet, or a write failed
+  bool saveDirty(Engine &engine);
   // The engine's quit guard: with something unsaved (and Quit not chosen yet) opens the "Quit without saving?" question
   // and returns true, so the window stays open
   bool askBeforeQuit(Engine &engine);
@@ -71,8 +73,6 @@ private:
   static std::string findParentScene(const std::string &areaPath);
   void forgetParent();
   void perform(Engine &engine, const Action &action);
-  // Saves every open scene with unsaved changes that has a file; false if one has no file yet, or a write failed
-  bool saveDirty(Engine &engine);
   bool saveOne(Engine &engine, const std::string &scene);
   void removeArea(Engine &engine, const std::string &scene);
   void drawUnsavedQuestion(Engine &engine);

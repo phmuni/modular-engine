@@ -14,6 +14,9 @@
 #include <string>
 
 class Engine;
+namespace Rml {
+class ElementDocument;
+}
 
 class GameUI {
 public:
@@ -106,6 +109,8 @@ private:
 
   // Once a frame: finishes the removals of models that were removed inside their own event handlers
   void update();
+  // What the game did by id to a document, again: its file was saved, and its elements are new ones
+  void reapply(Rml::ElementDocument &document);
   // Removes every click handler added with that owner
   void dropClicks(int owner);
 

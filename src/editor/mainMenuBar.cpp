@@ -137,6 +137,8 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
       toggleAnimator();
     if (ImGui::MenuItem("Shader Graph", nullptr, m_shaderGraph.shown()))
       m_shaderGraph.toggle(engine);
+    if (ImGui::MenuItem("UI Editor", nullptr, m_ui.shown()))
+      m_ui.toggle(engine);
     ImGui::EndMenu();
   }
 
@@ -234,6 +236,12 @@ void EditorUISystem::acceptSceneDrop(Engine &engine, ImVec2 min, ImVec2 max) {
   }
 }
 
+bool EditorUISystem::saveChanges(Engine &engine) {
+  bool saved = m_scenes.saveDirty(engine);
+  saved = m_materials.saveDirty(engine) && saved;
+  return (!m_ui.document().dirty() || m_ui.save()) && saved;
+}
+
 std::vector<std::string> EditorUISystem::unsavedChanges(Engine &engine) const {
   std::vector<std::string> items;
   for (const std::string &scene : engine.editing().dirtyScenes())
@@ -248,6 +256,8 @@ std::vector<std::string> EditorUISystem::unsavedChanges(Engine &engine) const {
     items.push_back("Animator " + m_animator.document().file());
   if (m_shaderGraph.view().dirty())
     items.push_back("Shader graph " + m_shaderGraph.view().asset);
+  for (const std::string &file : m_ui.document().dirtyFiles())
+    items.push_back("UI " + file);
   std::sort(items.begin() + static_cast<long>(engine.editing().dirtyScenes().size()), items.end());
   return items;
 }

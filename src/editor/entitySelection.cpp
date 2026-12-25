@@ -47,8 +47,8 @@ void EditorUISystem::handleEditShortcuts(Engine &engine, SystemManager &systemMa
   }
   if (io.WantTextInput || io.KeyAlt || systemManager.getSystem<CameraSystem>().isNavigating())
     return;
-  if (m_animator.ownsKeys() || m_shaderGraph.ownsKeys())
-    return; // the Animator and Shader Graph canvases take Delete (and Ctrl+C/V/D) for their own selection
+  if (m_animator.ownsKeys() || m_shaderGraph.ownsKeys() || m_ui.ownsKeys())
+    return; // the Animator, Shader Graph and UI canvases take Delete (and Ctrl+C/V/D) for their own selection
   // Escape leaves "Edit in viewport" as its button does; a menu, a popup, a drag or the game being played has it first
   if (viewportEditOn() && ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !engine.editing().isTesting() &&
       !ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsAnyItemActive() &&

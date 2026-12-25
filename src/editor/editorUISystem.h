@@ -19,6 +19,7 @@
 #include "editor/statusMessage.h"
 #include "editor/terrainWindow.h"
 #include "editor/transformGizmo.h"
+#include "editor/uiWindow.h"
 #include "editor/viewportMarkers.h"
 #include "engine/streamingSystem.h"
 #include "foundation/ecs/entityManager.h"
@@ -177,6 +178,10 @@ public:
   bool quitPromptOpen() const { return m_scenes.quitPromptOpen(); }
   // What closing now would lose: every scene, material file, ragdoll file and animator with changes not saved
   std::vector<std::string> unsavedChanges(Engine &engine) const;
+  // Those that can be saved from outside their panels: the scenes, materials and UI. False if one could not be written.
+  bool saveChanges(Engine &engine);
+  // Ctrl+Z and Ctrl+Y: the newest edit, of the scene or of a file open in a window
+  void undoOrRedo(Engine &engine, bool redo);
   void deselectArea() { m_selectedSceneArea = -1; }
 
   // The Profiler panel is open (it records only while it is)
@@ -199,6 +204,11 @@ public:
   void keepSettingsInMemory();
   const AnimatorDocument &animatorDocument() const { return m_animator.document(); }
   bool animatorOwnsKeys() const { return m_animator.ownsKeys(); }
+  // The UI window (editor/uiWindow.h)
+  void openUi(const std::string &asset) { m_ui.open(asset); }
+  void closeUi(Engine &engine) { m_ui.close(engine); }
+  UiWindow &uiWindow() { return m_ui; }
+
   // The Shader Graph window (editor/shaderGraphWindow.h)
   void openShaderGraph(Engine &engine, const std::string &asset) { m_shaderGraph.open(engine, asset); }
   void closeShaderGraph(Engine &engine) { m_shaderGraph.close(engine); }
@@ -480,10 +490,10 @@ private:
   // whichever of them and the scene's is newer; Redo the same. Undoing an asset edit does not touch its file.
   AssetHistory m_assetHistory;
   void commitAssetEdit(Engine &engine);
-  void undoOrRedo(Engine &engine, bool redo);
   void applyAssetStep(Engine &engine, const AssetHistory::Step &step, bool undo);
   AnimatorWindow m_animator{m_assetHistory};
   ShaderGraphWindow m_shaderGraph{*this, m_assetHistory, m_assets};
+  UiWindow m_ui{*this, m_assetHistory};
   // Edit in viewport (the Joint section; editor/jointEditor.cpp): the joint's handles replace the entity's gizmo
   bool m_jointEdit = false;
   enum class JointHandle { Anchor, TargetAnchor, Axis };

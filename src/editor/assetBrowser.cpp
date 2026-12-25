@@ -474,6 +474,8 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
         event = {Event::Type::CreateMaterial, m_folder, Kind::Material};
       if (ImGui::MenuItem("Shader Graph"))
         event = {Event::Type::CreateShaderGraph, m_folder, Kind::Shader};
+      if (ImGui::MenuItem("UI"))
+        event = {Event::Type::CreateUi, m_folder, Kind::UI};
       ImGui::EndMenu();
     }
     ImGui::EndPopup();
@@ -558,7 +560,7 @@ void AssetBrowser::drawRow(int index, Event &event) {
       ImGui::TextDisabled("Drop on a model in the view, or on a part's Material field");
       break;
     case Kind::Texture:
-      ImGui::TextDisabled("Drop on a texture slot of a part (Material section)");
+      ImGui::TextDisabled("Drop on a texture slot of a part (Material section), or on the canvas of the UI Editor");
       break;
     case Kind::Scene:
       ImGui::TextDisabled("Drop in the view to load it");
@@ -598,6 +600,8 @@ void AssetBrowser::drawRow(int index, Event &event) {
           event = {Event::Type::CreateMaterial, entry.path, Kind::Material};
         if (ImGui::MenuItem("Shader Graph"))
           event = {Event::Type::CreateShaderGraph, entry.path, Kind::Shader};
+        if (ImGui::MenuItem("UI"))
+          event = {Event::Type::CreateUi, entry.path, Kind::UI};
         ImGui::EndMenu();
       }
     }

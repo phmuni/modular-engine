@@ -25,6 +25,7 @@ public:
       SelectInstances,
       CreateMaterial,
       CreateShaderGraph,
+      CreateUi,
       Extract, // a model, or one material of it (modelMaterialOf)
       CreateMaterialFromTextureSet
     } type = Type::None;

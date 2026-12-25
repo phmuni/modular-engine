@@ -105,7 +105,23 @@ void UiRenderer::begin(Renderer &renderer) {
   m_renderer = &renderer;
   const ViewRect view = renderer.viewRect();
   m_corner = {view.x, renderer.screenSize().y - view.y - view.height};
-  const glm::ivec2 size(view.width, view.height);
+  start({view.width, view.height});
+  if (renderer.takeScreenPass()) {
+    m_open = 0;
+    startLayer(0);
+  }
+}
+
+void UiRenderer::begin(gpu::Texture target, const glm::vec3 &background) {
+  m_target = target;
+  m_background = background;
+  m_targetDrawn = false;
+  m_corner = glm::ivec2(0);
+  start(sizeOf(target));
+  openLayer(0); // the color, also for a document that draws nothing
+}
+
+void UiRenderer::start(glm::ivec2 size) {
   if (size != m_size) {
     m_layers.clear();
     for (gpu::OwnedTexture *texture : {&m_filtered, &m_spare, &m_blurred, &m_mask, &m_frame})
@@ -123,15 +139,12 @@ void UiRenderer::begin(Renderer &renderer) {
   const glm::vec2 pixels(m_size);
   m_toClip = glm::ortho(0.0f, pixels.x, pixels.y, 0.0f, -10000.0f, 10000.0f);
   m_transform = m_toClip;
-  if (renderer.takeScreenPass()) {
-    m_open = 0;
-    startLayer(0);
-  }
 }
 
 void UiRenderer::end() {
   closePass();
   m_renderer = nullptr;
+  m_target = {};
 }
 
 void UiRenderer::closePass() {
@@ -144,7 +157,12 @@ void UiRenderer::openLayer(size_t layer) {
     return;
   closePass();
   Layer &into = m_layers[layer];
-  if (layer == 0) {
+  if (layer == 0 && m_target) {
+    gpu::Target target{m_target};
+    target.load = std::exchange(m_targetDrawn, true) ? gpu::Load::Keep : gpu::Load::Clear;
+    target.clear = glm::vec4(m_background, 1.0f);
+    gpu::beginPass({{target}, {}, "ui preview"});
+  } else if (layer == 0) {
     gpu::beginPass({{m_renderer->screenTarget()}, {}, "game ui"});
   } else {
     ensureTarget(into.texture, "ui layer");
@@ -172,6 +190,8 @@ gpu::Texture UiRenderer::layerTexture(size_t layer) {
     return m_layers[layer].texture;
   }
   closePass();
+  if (m_target)
+    return m_target;
   const glm::ivec2 screen = m_renderer->screenSize();
   if (!m_frame || sizeOf(m_frame) != screen)
     m_frame = makeTarget("ui backdrop", gpu::Format::RGBA8, screen, gpu::Filter::Linear);
@@ -235,7 +255,7 @@ void UiRenderer::draw(const Shader &shader, Rml::CompiledGeometryHandle handle, 
 
 void UiRenderer::RenderGeometry(Rml::CompiledGeometryHandle geometry, Rml::Vector2f translation,
                                 Rml::TextureHandle texture) {
-  if (!m_renderer || !geometry)
+  if (!drawing() || !geometry)
     return;
   openLayer(m_layerCount - 1);
   setScissor(region());
@@ -264,7 +284,7 @@ void UiRenderer::EnableClipMask(bool enable) { m_clipped = enable; }
 
 void UiRenderer::RenderToClipMask(Rml::ClipMaskOperation operation, Rml::CompiledGeometryHandle geometry,
                                   Rml::Vector2f translation) {
-  if (!m_renderer || !geometry)
+  if (!drawing() || !geometry)
     return;
   std::vector<ClipShape> shapes;
   if (operation == Rml::ClipMaskOperation::Intersect && m_clip != kNoClip)
@@ -394,7 +414,7 @@ void UiRenderer::ReleaseShader(Rml::CompiledShaderHandle shader) { delete from<s
 
 void UiRenderer::RenderShader(Rml::CompiledShaderHandle shader, Rml::CompiledGeometryHandle geometry,
                               Rml::Vector2f translation, Rml::TextureHandle) {
-  if (!m_renderer || !shader || !geometry)
+  if (!drawing() || !shader || !geometry)
     return;
   openLayer(m_layerCount - 1);
   setScissor(region());
@@ -424,7 +444,7 @@ void UiRenderer::readLayer(size_t layer) {
   ensureTarget(m_spare, "ui filtered");
   shaders::UiCopyPush push;
   push.source = source;
-  if (layer == 0) { // the view's part of the window
+  if (layer == 0 && m_renderer) { // the view's part of the window
     const glm::vec2 screen(m_renderer->screenSize());
     push.from = glm::vec2(m_corner) / screen;
     push.size = glm::vec2(m_size) / screen;
@@ -436,7 +456,7 @@ void UiRenderer::readLayer(size_t layer) {
 
 void UiRenderer::CompositeLayers(Rml::LayerHandle source, Rml::LayerHandle destination, Rml::BlendMode blend,
                                  Rml::Span<const Rml::CompiledFilterHandle> filters) {
-  if (!m_renderer)
+  if (!drawing())
     return;
   readLayer(source);
   for (const Rml::CompiledFilterHandle filter : filters)
@@ -454,7 +474,7 @@ void UiRenderer::CompositeLayers(Rml::LayerHandle source, Rml::LayerHandle desti
 }
 
 Rml::TextureHandle UiRenderer::SaveLayerAsTexture() {
-  if (!m_renderer)
+  if (!drawing())
     return {};
   const gpu::Texture source = layerTexture(m_layerCount - 1);
   const Region part = region();
@@ -474,7 +494,7 @@ Rml::TextureHandle UiRenderer::SaveLayerAsTexture() {
 // --- Filters ---
 
 Rml::CompiledFilterHandle UiRenderer::SaveLayerAsMaskImage() {
-  if (!m_renderer)
+  if (!drawing())
     return {};
   readLayer(m_layerCount - 1);
   std::swap(m_mask, m_filtered);

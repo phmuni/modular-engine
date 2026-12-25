@@ -191,6 +191,7 @@ by how long a listing takes); nothing is read while it is closed or the editor i
 | Drag a scene into the view, or double-click it | It loads; with unsaved edits it asks first (Save and load, Load without saving, Cancel) |
 | Double-click a model or a prefab | It is placed in front of the camera |
 | Double-click a script | It opens in the system's editor for `.lua` files |
+| Double-click a `.rml`, or **Create > UI** | It opens in the [UI Editor](ui.md#the-ui-editor) |
 | Drop files or folders from the Finder or Explorer onto the window | They are copied into the folder open in Assets (a `.gltf` or `.obj` into a folder of its own with its buffers, `.mtl` and textures; an `.fbx` as a `.glb` made from it: see [FBX files](#fbx-files) below); the same file is not copied twice, another with the same name becomes "<name> 2", and a model or prefab dropped on the Game view is also placed there |
 | Right-click | Reveal in file manager, Copy relative path (`prefabs/coin.json`, as games write it), and **Select instances** for a prefab |
 
@@ -202,7 +203,7 @@ and the rest follow as one body around it; only roots move, so a parent and its 
 Solid act on one entity). Duplicate, copy, paste and delete (`Ctrl` + `D`, `C`, `V`, `Delete`) work on the whole selection
 as one undo step, and every selected entity gets its outline (the primary's brighter).
 
-**Unsaved work.** Closing the window with a scene, material, ragdoll, Animator or shader graph not saved asks first
+**Unsaved work.** Closing the window with a scene, material, ragdoll, Animator, shader graph or UI document not saved asks first
 ("Quit without saving?").
 
 ### FBX files

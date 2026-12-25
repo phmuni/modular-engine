@@ -55,6 +55,7 @@
 				<button class="toggle" data-class-on="settings.vsync" data-event-click="toggle('vsync')">
 					VSync <span class="state">{{ labels.vsync }}</span>
 				</button>
+				<button class="toggle" data-if="controls.size > 0" data-event-click="show('controls')">Controls</button>
 			</div>
 
 			<div class="column">
@@ -113,7 +114,6 @@
 			</div>
 		</div>
 
-		<button data-if="controls.size > 0" data-event-click="show('controls')">Controls</button>
 		<button class="back" data-event-click="back()">Back</button>
 	</div>
 

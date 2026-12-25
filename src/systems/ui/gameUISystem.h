@@ -7,6 +7,7 @@
 #include "foundation/ecs/systemManager.h"
 #include "rendering/viewRect.h"
 #include <SDL3/SDL.h>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -16,6 +17,7 @@ class ElementDocument;
 } // namespace Rml
 
 class Renderer;
+class UiPreview;
 
 class GameUISystem : public BaseSystem {
 public:
@@ -29,6 +31,12 @@ public:
   bool loadFont(const std::string &path, bool fallback = false);
   // Relative paths resolve from the executable's folder; links inside the document resolve from the document
   Rml::ElementDocument *loadDocument(const std::string &path, bool show = true);
+  // While a game is made (DeveloperTools), a document whose file or style sheet is saved is read again by itself, and
+  // stays the same Rml::ElementDocument. This is told when its elements are new ones.
+  void onReloaded(std::function<void(Rml::ElementDocument &)> callback);
+
+  // A document on its own, in a texture, for the editor: made when first asked for. Null if there is no UI.
+  UiPreview *preview();
 
   // Feeds an SDL event to the UI. Returns true when the UI handled it, so the game should ignore it.
   // `mouseAllowed`/`keysAllowed` are false while something else owns that input (cursor lock, ImGui).
