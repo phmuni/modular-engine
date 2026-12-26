@@ -357,21 +357,29 @@ end
 
 - **Who moves.** The one who pairs goes to its place beside the target; with `bringTarget` the target goes instead (a boss
   that pulls the player in). It takes `blend` seconds (0.15), and the animations fade in over `fade` (0.1).
+- **Held in the air.** With `bone`, the other one's middle is held by a bone of the one who stays and goes wherever the
+  animation takes it: lifted by a hand, swung, slammed down. `offset` is then from the bone, in its axes and scale, as in
+  `attachTo`. For a fixed height without a bone, give the `offset` a `y`: how much higher the target's feet are. Held so, neither
+  gravity nor steps count. Let go, a character goes on up or down at the speed the bone was taking it, and falls; from rest, if
+  something was keeping it from its place. (What has no `CharacterController` stays where it was let go.)
 - **While it lasts** nothing else moves or turns the two: not their scripts' `move`, not their agents. They do not push
   each other, but walls, steps and gravity count as ever. The root motion of the one who stays carries both along; with
   `hold = false`, once in place each goes where its own root motion takes it.
 - **It ends** when the state or the clip of either is over, and what the other one plays goes on: give the victim a
   state that leads to a fall or to getting up. A side with neither a state nor a clip goes on with what it plays and does not
   end the pair, so a boss may take hold of someone in the middle of its thrust.
-- **It is broken off** (`broken` is true) by `stopPair()`, and when one of them is destroyed, goes limp, is teleported or
-  gets stuck more than 1.5 units from its place.
+- **It is broken off** (`broken` is true) by `stopPair()`, and when one of them is destroyed (or the model whose bone it is), goes limp, is teleported or
+  gets stuck more than 1.5 units from its place (behind a wall, or under a ceiling).
 - **`pair` is false** when they cannot now (one is limp, on a NavLink or in another pair), and, with a warning in the log,
   when a state or a clip is not there. It does not ask how far apart they are, nor who may do it to whom: that is the game's
   to check first. `pairedWith()` is the other one, or `nil`.
 - **The blow** is the game's too: windows of the states ([Animation events](#animation-events)) say when the blade goes in.
   While `pairedWith()` is there, other blows should miss both.
-- The height of the `offset` is not used: both stay on the ground. A character that is the child of another entity cannot be
-  paired. A pair is not kept in save games.
+- A character that is the child of another entity cannot be paired. A pair is not kept in save games.
+
+```lua
+boss:pair(player, { targetState = "impaled", bringTarget = true, bone = "handslot.r", offset = vec3(0, 0.95, 0) }) -- on its blade
+```
 
 The duel has the three of them, as data, in
 [`combat/critical.lua`](../examples/assets/games/duel/scripts/combat/critical.lua).

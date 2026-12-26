@@ -180,11 +180,14 @@ public:
 
   // A character that is kept beside another entity (a PairSystem's): in every step it goes to that one's place plus
   // `away`, as its `move` would take it, so walls and steps still count; `within` is the seconds it takes to get there.
-  // Nothing: it is let go.
+  // `raised`: up in the air too, with no gravity until it is let go. It goes on from there at `rise`, how fast its
+  // place was going up, or falls from rest when something kept it from its place. Nothing: it is let go.
   struct CharacterFollow {
     Entity leader = -1;
-    glm::vec3 away{0.0f}; // world space; y is not used
+    glm::vec3 away{0.0f}; // world space; y counts only when raised
     float within = 0.0f;
+    bool raised = false;
+    float rise = 0.0f;
   };
   void setCharacterFollow(Entity entity, const std::optional<CharacterFollow> &follow);
   // Two that stand in each other's place: their characters move through one another

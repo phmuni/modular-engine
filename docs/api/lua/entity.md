@@ -883,7 +883,8 @@ Returns `boolean`.
 | `clip` | `string` (optional) | or else a clip of its model. Neither: it goes on with what it plays |
 | `targetState` | `string` (optional) | the same for the target |
 | `targetClip` | `string` (optional) |  |
-| `offset` | `vec3` (optional) | where the target is on the ground, as seen by this entity: -z is ahead (vec3(0, 0, -1)) |
+| `offset` | `vec3` (optional) | where the target is, as seen by this entity: -z is ahead, and y how much higher its feet are: other than 0, the one that goes to its place is held up in the air (vec3(0, 0, -1)) |
+| `bone` | `string` (optional) | a bone of the one who stays that the other is held by: its middle goes wherever the bone does, up in the air too. `offset` is then from the bone, in its axes and scale (vec3(0)) |
 | `turn` | `number` (optional) | degrees the target is turned from the way this entity faces: 180 face to face, 0 its back to it (180) |
 | `bringTarget` | `boolean` (optional) | the target goes to its place, instead of this entity (false) |
 | `blend` | `number` (optional) | seconds it takes to get there (0.15) |

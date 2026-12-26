@@ -291,7 +291,7 @@ The rules are Lua modules in [`scripts/combat/`](../examples/assets/games/duel/s
 | `wave.lua` | A blow through the ground, to everyone around |
 | `moves.lua` | The moves as data: cost, damage, reach, lunge |
 | `performer.lua` | Plays a move on the animation state machine and knows when it is over |
-| `critical.lua` | The blows that two share ([paired animations](animation.md#paired-animations)): a stab in the back, a riposte at a broken guard, and the boss's blade through whoever it catches |
+| `critical.lua` | The blows that two share ([paired animations](animation.md#paired-animations)): a stab in the back, a riposte at a broken guard, and the boss running its blade through whoever it catches, to lift them on it and throw them down |
 | `duelist.lua` | The body they all share; `player.lua`, `guard.lua` and `boss.lua` only decide what to do |
 | `feedback.lua` | Hit stop, camera and gamepad shake, sparks, dust, sounds |
 

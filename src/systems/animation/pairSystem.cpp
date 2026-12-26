@@ -3,11 +3,11 @@
 #include "components/animationStateMachine.h"
 #include "components/animator.h"
 #include "components/characterController.h"
-#include "components/parent.h"
 #include "components/transform.h"
 #include "systems/animation/animationSystem.h"
 #include "systems/physics/physicsSystem.h"
 #include "systems/physics/ragdollSystem.h"
+#include "systems/scene/transformSystem.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/gtc/quaternion.hpp>
@@ -17,8 +17,6 @@ namespace {
 constexpr float kSettle = 0.1f; // seconds after the blend for physics to get it there, which steps at its own pace
 constexpr float kNear = 0.01f;
 constexpr float kApart = 1.5f; // farther than this from its place (a wall, a teleport) they are no longer together
-
-glm::vec3 onGround(const glm::vec3 &v) { return {v.x, 0.0f, v.z}; }
 
 glm::vec3 turned(const glm::vec3 &v, float yaw) {
   return glm::angleAxis(glm::radians(yaw), glm::vec3(0.0f, 1.0f, 0.0f)) * v;
@@ -60,7 +58,9 @@ bool PairSystem::makeSide(Entity entity, const std::string &state, const std::st
 bool PairSystem::start(Entity self, Entity target, const PairOptions &options, std::string &mistake) {
   if (!m_components.has<Transform>(self) || !m_components.has<Transform>(target))
     return false;
-  if (!std::isfinite(options.offset.x + options.offset.z + options.turn + options.blend)) {
+  const bool byBone = !options.bone.empty();
+  const glm::vec3 offset = options.offset.value_or(glm::vec3(0.0f, 0.0f, byBone ? 0.0f : -1.0f));
+  if (!std::isfinite(offset.x + offset.y + offset.z + options.turn + options.blend)) {
     mistake = "the offset, the turn and the blend must be finite numbers";
     return false;
   }
@@ -81,7 +81,14 @@ bool PairSystem::start(Entity self, Entity target, const PairOptions &options, s
   pair.targetFollows = options.bringTarget;
   pair.leader = options.bringTarget ? own : other;
   pair.follower = options.bringTarget ? other : own;
-  pair.offset = onGround(options.offset);
+  if (byBone && !m_transforms.hasBone(m_components, pair.leader.model, options.bone)) {
+    mistake = "the one who stays has no bone \"" + options.bone + "\"";
+    return false;
+  }
+  pair.bone.entity = pair.leader.model;
+  pair.bone.bone = options.bone;
+  pair.offset = offset;
+  pair.raised = byBone || offset.y != 0.0f;
   pair.turn = options.turn;
   pair.hold = options.hold;
   pair.blendLeft = std::max(options.blend, 0.0f);
@@ -132,14 +139,22 @@ bool PairSystem::isOver(const Side &side) const {
   return animator->clip != side.clip || (machine && !machine->manual);
 }
 
-void PairSystem::place(const Pair &pair, float &yaw, glm::vec3 &away) {
-  if (pair.targetFollows) {
-    yaw = pair.leader.yaw + pair.turn;
-    away = turned(pair.offset, pair.leader.yaw);
-  } else {
-    yaw = pair.leader.yaw - pair.turn;
-    away = -turned(pair.offset, yaw);
+glm::vec3 PairSystem::aboveFeet(Entity body) const {
+  const CharacterController *character = m_components.tryGet<CharacterController>(body);
+  const glm::vec3 scale = m_components.get<Transform>(body).scale;
+  return {0.0f, character ? characterCapsule(*character, scale).height * 0.5f : 0.0f, 0.0f};
+}
+
+void PairSystem::place(Pair &pair, float &yaw, glm::vec3 &away) const {
+  yaw = pair.targetFollows ? pair.leader.yaw + pair.turn : pair.leader.yaw - pair.turn;
+  if (!pair.bone.bone.empty()) {
+    const glm::vec3 held = m_transforms.anchorMatrix(m_components, pair.bone) * glm::vec4(pair.offset, 1.0f);
+    away = held - m_components.get<Transform>(pair.leader.body).position;
+    return;
   }
+  away = pair.targetFollows ? turned(pair.offset, pair.leader.yaw) : -turned(pair.offset, yaw);
+  if (pair.raised) // the offset is between their feet
+    away += aboveFeet(pair.follower.body) - aboveFeet(pair.leader.body);
 }
 
 void PairSystem::restore(float deltaTime) {
@@ -156,7 +171,8 @@ void PairSystem::update(float deltaTime) {
     return;
   for (size_t i = 0; i < m_pairs.size();) {
     Pair &pair = m_pairs[i];
-    if (!isThere(pair.leader) || !isThere(pair.follower)) {
+    if (!isThere(pair.leader) || !isThere(pair.follower) ||
+        (!pair.bone.bone.empty() && !m_transforms.hasBone(m_components, pair.leader.model, pair.bone.bone))) {
       end(i, true);
       continue;
     }
@@ -166,7 +182,9 @@ void PairSystem::update(float deltaTime) {
     float yaw = 0.0f;
     glm::vec3 away(0.0f);
     place(pair, yaw, away);
-    const glm::vec3 left = onGround(leader.position + away - follower.position);
+    glm::vec3 left = leader.position + away - follower.position;
+    if (!pair.raised)
+      left.y = 0.0f;
     const bool arrived =
         pair.begun && (pair.blendLeft <= -kSettle || (pair.blendLeft <= 0.0f && glm::length(left) < kNear));
     if (glm::distance(leader.position, pair.leaderAt) > kApart ||
@@ -175,6 +193,10 @@ void PairSystem::update(float deltaTime) {
       continue;
     }
     pair.leaderAt = leader.position;
+    const float height = leader.position.y + away.y;
+    const float rise = pair.lastDelta > 0.0f ? (height - pair.height) / pair.lastDelta : 0.0f;
+    pair.height = height;
+    pair.lastDelta = deltaTime;
 
     // Only root motion moves them, and of who is held in its place not even that
     const bool held = pair.hold || !arrived;
@@ -190,7 +212,8 @@ void PairSystem::update(float deltaTime) {
       follower.rotation.y = pair.follower.yaw + turnBetween(pair.follower.yaw, yaw) * share;
       if (m_components.has<CharacterController>(pair.follower.body))
         m_physics.setCharacterFollow(
-            pair.follower.body, PhysicsSystem::CharacterFollow{pair.leader.body, away, std::max(pair.blendLeft, 0.0f)});
+            pair.follower.body,
+            PhysicsSystem::CharacterFollow{pair.leader.body, away, std::max(pair.blendLeft, 0.0f), pair.raised, rise});
       else
         follower.position += left * share;
     } else {

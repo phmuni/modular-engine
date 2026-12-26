@@ -119,6 +119,14 @@ glm::mat4 TransformSystem::anchorMatrix(ComponentManager &componentManager, Pare
   return parentWorld;
 }
 
+bool TransformSystem::hasBone(ComponentManager &componentManager, Entity entity, const std::string &bone) const {
+  const Model *model = componentManager.tryGet<Model>(entity);
+  const MeshAnimation *animation = model && m_resourceSystem && componentManager.has<Transform>(entity)
+                                       ? m_resourceSystem->getMesh(model->meshHandle).getAnimation()
+                                       : nullptr;
+  return animation && findSkeletonNode(animation->skeleton, bone) >= 0;
+}
+
 void TransformSystem::syncChild(ComponentManager &componentManager, Entity entity) const {
   Parent &parent = componentManager.get<Parent>(entity);
   Transform &transform = componentManager.get<Transform>(entity);

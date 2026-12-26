@@ -59,8 +59,11 @@ public:
   // Children, their children and so on, parents before their children
   std::vector<Entity> getDescendants(ComponentManager &componentManager, Entity entity) const;
 
-private:
+  // What a child with that `parent` is relative to, in the world: the parent, or its bone as animated in the last frame
   glm::mat4 anchorMatrix(ComponentManager &componentManager, Parent &parent) const;
+  bool hasBone(ComponentManager &componentManager, Entity entity, const std::string &bone) const;
+
+private:
   void syncChild(ComponentManager &componentManager, Entity entity) const;
   void adoptScene(ComponentManager &componentManager, Entity child, Entity parent);
 

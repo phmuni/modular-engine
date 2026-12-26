@@ -1560,9 +1560,8 @@ struct PhysicsSystem::Impl {
     }
   }
 
-  // Where the one it follows wants it, as a velocity over the ground for this step; nothing when that one is gone
-  std::optional<JPH::Vec3> followVelocity(const CharacterFollow &follow, const JPH::CharacterVirtual &character,
-                                          float stepTime) const {
+  // From it to where the one it follows wants it; nothing when that one is gone
+  std::optional<glm::vec3> followWay(const CharacterFollow &follow, const JPH::CharacterVirtual &character) const {
     glm::vec3 leader;
     if (const auto it = characters.find(follow.leader); it != characters.end())
       leader = toGlm(JPH::Vec3(it->second.character->GetPosition()));
@@ -1570,8 +1569,7 @@ struct PhysicsSystem::Impl {
       leader = transform->position;
     else
       return std::nullopt;
-    const glm::vec3 way = leader + follow.away - toGlm(JPH::Vec3(character.GetPosition()));
-    return toJolt(glm::vec3(way.x, 0.0f, way.z) / std::max(follow.within, stepTime));
+    return leader + follow.away - toGlm(JPH::Vec3(character.GetPosition()));
   }
 
   void updateCharacter(Entity entity, CharacterRecord &record, float stepTime,
@@ -1608,12 +1606,18 @@ struct PhysicsSystem::Impl {
     const glm::vec3 move(controller.move.x, 0.0f, controller.move.z);
     if (usable(entity, "move", move))
       velocity += toJolt(move);
-    if (const std::optional<JPH::Vec3> to = follow ? followVelocity(*follow, character, stepTime) : std::nullopt)
-      velocity = JPH::Vec3(to->GetX(), velocity.GetY(), to->GetZ());
+    if (const std::optional<glm::vec3> way = follow ? followWay(*follow, character) : std::nullopt) {
+      const glm::vec3 to = *way / std::max(follow->within, stepTime);
+      velocity = JPH::Vec3(to.x, follow->raised ? to.y : velocity.GetY(), to.z);
+    }
     character.SetLinearVelocity(velocity);
 
     JPH::CharacterVirtual::ExtendedUpdateSettings update;
     update.mWalkStairsStepUp = JPH::Vec3(0.0f, controller.stepHeight, 0.0f);
+    if (follow && follow->raised) { // not on the ground: nothing to climb, nor to be kept on
+      update.mWalkStairsStepUp = JPH::Vec3::sZero();
+      update.mStickToFloorStepDown = JPH::Vec3::sZero();
+    }
     // A ragdoll is not ground or a wall to it: it walks through the bodies lying there (as in the souls games), and
     // its inner body, which moves with it, shoves the pieces it meets out of the way
     InTheWay inTheWay;
@@ -1622,6 +1626,11 @@ struct PhysicsSystem::Impl {
     character.ExtendedUpdate(stepTime, gravity * gravityScale, update,
                              system->GetDefaultBroadPhaseLayerFilter(objectLayer),
                              system->GetDefaultLayerFilter(objectLayer), inTheWay, {}, *tempAllocator);
+    if (follow && follow->raised) { // not the speed of getting there, which is what is left if it is let go now
+      const std::optional<glm::vec3> left = followWay(*follow, character);
+      const bool blocked = !left || (follow->within <= 0.0f && glm::length(*left) > 0.05f);
+      character.SetLinearVelocity(JPH::Vec3(0.0f, blocked ? 0.0f : follow->rise, 0.0f));
+    }
   }
 
   void writeBack() {

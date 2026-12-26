@@ -3,6 +3,7 @@
 // stays, the other goes to its place beside it over a few frames, and there it stays until either of their animations
 // is over. Meanwhile nothing else moves or turns them (scripts, agents), and neither stands in the other's way.
 
+#include "components/parent.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/systemManager.h"
 #include "systems/animation/pairOptions.h"
@@ -13,11 +14,14 @@
 class AnimationSystem;
 class PhysicsSystem;
 class RagdollSystem;
+class TransformSystem;
 
 class PairSystem : public BaseSystem {
 public:
-  PairSystem(ComponentManager &components, PhysicsSystem &physics, AnimationSystem &animation, RagdollSystem &ragdolls)
-      : m_components(components), m_physics(physics), m_animation(animation), m_ragdolls(ragdolls) {}
+  PairSystem(ComponentManager &components, PhysicsSystem &physics, AnimationSystem &animation, RagdollSystem &ragdolls,
+             TransformSystem &transforms)
+      : m_components(components), m_physics(physics), m_animation(animation), m_ragdolls(ragdolls),
+        m_transforms(transforms) {}
 
   // False when they cannot now: one is gone, limp, or already in a pair. False with a `mistake` when they never could:
   // a state or a clip that is not there, an entity that is the child of another. The animations are the caller's to
@@ -57,12 +61,17 @@ private:
   struct Pair {
     Side leader, follower; // who stays, and who goes to its place
     glm::vec3 offset{0.0f};
-    float turn = 0.0f; // of the target
+    float turn = 0.0f;   // of the target
+    Parent bone;         // of the leader's model, when the follower is held by one (no component: what finds the bone)
+    bool raised = false; // held in the air
     bool targetFollows = false;
     bool hold = true;
     float blendLeft = 0.0f;   // below 0: the time since it should have been there
     bool begun = false;       // the follower was sent to its place at least once
     glm::vec3 leaderAt{0.0f}; // where it was in the last frame
+    // The height of the follower's place in the last frame, and that frame's length: the pose seen in a frame moved in
+    // the one before
+    float height = 0.0f, lastDelta = 0.0f;
   };
 
   bool makeSide(Entity entity, const std::string &state, const std::string &clip, Side &side,
@@ -72,12 +81,14 @@ private:
   void end(size_t index, bool broken);
   void letGo(const Pair &pair);
   // Where the follower belongs: its yaw, and from the leader's position to its own
-  static void place(const Pair &pair, float &yaw, glm::vec3 &away);
+  void place(Pair &pair, float &yaw, glm::vec3 &away) const;
+  glm::vec3 aboveFeet(Entity body) const; // from its feet to its position
 
   ComponentManager &m_components;
   PhysicsSystem &m_physics;
   AnimationSystem &m_animation;
   RagdollSystem &m_ragdolls;
+  TransformSystem &m_transforms;
   std::vector<Pair> m_pairs;
   std::vector<Ended> m_ended;
 };

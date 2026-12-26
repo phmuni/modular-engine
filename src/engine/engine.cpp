@@ -936,9 +936,9 @@ void Engine::registerSystems() {
   m_systemManager.insert<RagdollSystem>(
       m_componentManager, m_systemManager.getSystem<ResourceSystem>(), m_systemManager.getSystem<PhysicsSystem>(),
       m_systemManager.getSystem<AnimationSystem>(), m_systemManager.getSystem<TransformSystem>());
-  m_systemManager.insert<PairSystem>(m_componentManager, m_systemManager.getSystem<PhysicsSystem>(),
-                                     m_systemManager.getSystem<AnimationSystem>(),
-                                     m_systemManager.getSystem<RagdollSystem>());
+  m_systemManager.insert<PairSystem>(
+      m_componentManager, m_systemManager.getSystem<PhysicsSystem>(), m_systemManager.getSystem<AnimationSystem>(),
+      m_systemManager.getSystem<RagdollSystem>(), m_systemManager.getSystem<TransformSystem>());
   m_systemManager.insert<ScriptSystem>(*this);
   auto behaviors = std::make_unique<GameBehaviors>(*this);
   m_behaviors = behaviors.get();

@@ -2,12 +2,15 @@
 // tests/fixtures/models/rootwalker.glb: its "Walk" moves the root 2 units along +Z in a second and "Spin" turns it 90
 // degrees. The states of tests/fixtures/animators/paired.json: "strike" and "stand" last 2 seconds, "struck" 2.5.
 
+#include "components/animator.h"
+#include "components/characterController.h"
 #include "components/transform.h"
 #include "describe.h"
 #include "engine/engine.h"
 #include "systems/animation/pairSystem.h"
 #include "systems/app/timeSystem.h"
 #include "testing.h"
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <string>
@@ -69,8 +72,8 @@ TEST_CASE(pair_the_one_who_pairs_goes_to_its_place_and_both_begin_their_side) {
   GameEntity victim = makeFighter(engine, "Victim", 0, 0);
   steps.step(5, [attacker, victim]() mutable {
     PairOptions options = states("stand", "struck");
-    options.offset = glm::vec3(0, 5, -1.2f); // its height is not used
-    options.turn = 0.0f;                     // from behind
+    options.offset = glm::vec3(0, 0, -1.2f);
+    options.turn = 0.0f; // from behind
     CHECK(attacker.pair(victim, options));
     CHECK_EQ(attacker.pairedWith().id(), victim.id());
     CHECK_EQ(victim.pairedWith().id(), attacker.id());
@@ -325,7 +328,10 @@ TEST_CASE(pair_is_refused_for_what_cannot_be) {
     options.clip = "Nothing";
     CHECK(!attacker.pair(victim, options));
     options = PairOptions();
-    options.offset.x = std::nanf("");
+    options.offset = glm::vec3(std::nanf(""), 0, 0);
+    CHECK(!attacker.pair(victim, options));
+    options = PairOptions();
+    options.bone = "NoSuchBone";
     CHECK(!attacker.pair(victim, options));
     CHECK(!attacker.pairedWith().valid());
     CHECK_EQ(engine.find("VictimModel").animationState(), std::string("idle")); // nothing began
@@ -519,4 +525,152 @@ TEST_CASE(pair_in_a_paused_game_it_waits) {
     attacker.move(glm::vec3(3, 0, 0));
   });
   steps.step(20, [attacker]() { CHECK(attacker.position().x > 0.5f); });
+}
+
+// "lifting" takes the root bone 1 along X and 2 up, in two seconds
+TEST_CASE(pair_held_by_a_bone_it_goes_up_with_it_and_falls_when_let_go) {
+  makeFloor(engine);
+  GameEntity boss = makeFighter(engine, "Boss", 0, 0);
+  GameEntity player = makeFighter(engine, "Player", 0, -1.2f);
+  steps.step(5, [boss, player]() mutable {
+    PairOptions options = states("lifting", "struck");
+    options.bringTarget = true;
+    options.bone = "Root";
+    options.offset = glm::vec3(0, 1.0f, 0);
+    CHECK(boss.pair(player, options));
+  });
+  auto last = std::make_shared<float>(0.0f);
+  for (int i = 0; i < 90; ++i)
+    steps.step(1, [&engine, i, last, boss, player]() {
+      const float part = engine.get<Animator>(engine.find("BossModel").id()).time; // of the clip, a second long
+      if (i > 15) {
+        CHECK_NEAR(player.position(), boss.position() + glm::vec3(part, 2 * part + 0.1f, 0), 0.06f); // its middle
+        CHECK(player.position().y > *last);
+        CHECK(!player.onGround());
+      }
+      *last = player.position().y;
+    });
+  steps.step(1, [boss, player]() mutable {
+    CHECK(player.position().y > 2.0f);
+    CHECK_NEAR(boss.position(), glm::vec3(0, 0.9f, 0), 0.05f);
+    player.stopPair();
+  });
+  steps.step(25, [player, last]() { CHECK(player.position().y < *last - 0.2f); }); // gravity has it again
+  steps.step(80, [player]() {
+    CHECK_NEAR(player.position().y, 0.9f, 0.05f);
+    CHECK(player.onGround());
+  });
+}
+
+TEST_CASE(pair_an_offset_with_a_height_holds_it_over_the_ground) {
+  makeFloor(engine);
+  GameEntity boss = engine.create("Boss", Desc().at(0, 1.8f, 0).character());
+  engine.get<CharacterController>(boss.id()).height = 3.6f; // of another size: the height is between their feet
+  GameEntity player = makeFighter(engine, "Player", 0, -1.5f);
+  steps.step(5, [boss, player]() mutable {
+    PairOptions options;
+    options.bringTarget = true;
+    options.offset = glm::vec3(0, 1.0f, -1.2f);
+    CHECK(boss.pair(player, options));
+  });
+  steps.step(40, [boss, player]() {
+    CHECK_NEAR(player.position(), glm::vec3(0, 1.9f, -1.2f), 0.05f);
+    CHECK_NEAR(boss.position(), glm::vec3(0, 1.8f, 0), 0.05f);
+  });
+}
+
+TEST_CASE(pair_a_ceiling_takes_it_out_of_the_hand) {
+  makeFloor(engine);
+  engine.create("Ceiling", Desc("box").at(0, 3.0f, 0).size(10, 1, 10).body(BodyType::Static)); // from 2.5 up
+  GameEntity boss = makeFighter(engine, "Boss", 0, 0);
+  GameEntity player = makeFighter(engine, "Player", 0, -1.2f);
+  auto ended = listen(engine);
+  steps.step(5, [boss, player]() mutable {
+    PairOptions options;
+    options.bringTarget = true;
+    options.blend = 0.5f;
+    options.offset = glm::vec3(0, 4.0f, -1);
+    CHECK(boss.pair(player, options));
+  });
+  steps.step(60, [player, ended]() {
+    CHECK(player.position().y < 1.7f);
+    CHECK_EQ(ended->size(), size_t(2));
+    CHECK((*ended)[0].broken);
+  });
+  steps.step(60, [player]() { // it was pressed against it, but falls as from rest
+    CHECK_NEAR(player.position().y, 0.9f, 0.05f);
+    CHECK(player.onGround());
+  });
+}
+
+// "hoisting" takes the bone up 4 units a second. Let go, it goes on up at that, however long the frames are.
+static void letGoWhileRising(Engine &engine, testing::Steps &steps, float frame) {
+  makeFloor(engine);
+  GameEntity boss = makeFighter(engine, "Boss", 0, 0);
+  GameEntity player = makeFighter(engine, "Player", 0, -1.2f);
+  steps.step(5, [&engine, boss, player, frame]() mutable {
+    engine.getSystemManager().getSystem<TimeSystem>().setFixedStep(frame);
+    PairOptions options = states("hoisting", "struck");
+    options.bringTarget = true;
+    options.bone = "Root";
+    options.offset = glm::vec3(0, 1.0f, 0);
+    options.blend = 0.05f;
+    CHECK(boss.pair(player, options));
+  });
+  steps.step(static_cast<int>(std::lround(0.3f / frame)), [player]() mutable { player.stopPair(); });
+  steps.step(1,
+             [&engine, player]() { CHECK_NEAR(engine.get<CharacterController>(player.id()).velocity.y, 3.8f, 0.35f); });
+}
+
+TEST_CASE(pair_let_go_it_keeps_the_speed_it_went_up_at_30_frames_a_second) {
+  letGoWhileRising(engine, steps, 1.0f / 30.0f);
+}
+
+TEST_CASE(pair_let_go_it_keeps_the_speed_it_went_up_at_60_frames_a_second) {
+  letGoWhileRising(engine, steps, 1.0f / 60.0f);
+}
+
+TEST_CASE(pair_is_broken_off_when_the_model_that_holds_it_goes) {
+  makeFloor(engine);
+  GameEntity boss = makeFighter(engine, "Boss", 0, 0);
+  GameEntity player = makeFighter(engine, "Player", 0, -1.2f);
+  auto ended = listen(engine);
+  steps.step(5, [boss, player]() mutable {
+    PairOptions options;
+    options.bringTarget = true;
+    options.bone = "Root";
+    options.offset = glm::vec3(0, 2.0f, 0);
+    CHECK(boss.pair(player, options));
+  });
+  steps.step(20, [&engine, player]() {
+    CHECK(player.position().y > 1.8f);
+    engine.find("BossModel").destroy(); // the character stays
+  });
+  steps.step(3, [ended]() {
+    CHECK_EQ(ended->size(), size_t(2));
+    CHECK((*ended)[0].broken);
+  });
+  steps.step(60, [player]() { CHECK(player.onGround()); });
+}
+
+TEST_CASE(pair_by_a_bone_without_hold_it_is_brought_there_and_let_go) {
+  makeFloor(engine);
+  GameEntity boss = makeFighter(engine, "Boss", 0, 0);
+  GameEntity player = makeFighter(engine, "Player", 0, -1.2f);
+  auto highest = std::make_shared<float>(0.0f);
+  steps.step(5, [boss, player]() mutable {
+    PairOptions options;
+    options.bringTarget = true;
+    options.bone = "Root";
+    options.offset = glm::vec3(0, 2.5f, 0);
+    options.hold = false;
+    CHECK(boss.pair(player, options));
+  });
+  for (int i = 0; i < 80; ++i)
+    steps.step(1, [player, highest]() { *highest = std::max(*highest, player.position().y); });
+  steps.step(1, [player, highest]() {
+    CHECK_NEAR(*highest, 2.5f, 0.06f);
+    CHECK(player.onGround());
+    CHECK(player.pairedWith().valid());
+  });
 }

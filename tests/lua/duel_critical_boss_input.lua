@@ -1,4 +1,5 @@
--- The boss's blow that takes two (combat/critical.lua), and the one its broken poise opens it to
+-- The boss's blow that takes two (combat/critical.lua): it lifts the player on its blade and throws them down; and the one
+-- its broken poise opens it to
 
 local Critical = require("games/duel/scripts/combat/critical")
 
@@ -24,7 +25,7 @@ test.run(function()
     wait(0.2)
   end
 
-  -- It runs its blade through whoever stands there, shield or not, and throws them down
+  -- It runs its blade through whoever stands there, shield or not, lifts them on it and throws them down
   stand(2.5)
   input.simulateMouseButton(3, true)
   wait(0.4)
@@ -35,6 +36,9 @@ test.run(function()
   wait(0.5)
   test.eq(me.performer.name, "impaled")
   test.eq(me.fighter.health, 100)
+  waitFor(function() return player.position.y > 2.8 end, 3, "the player to be lifted")
+  test.eq(foe.performer.name, "bossHoist")
+  test.ok(not player.onGround)
   pairOver(player)
   test.eq(me.fighter.health, 100 - Critical.kinds.impale.blow.damage)
   test.eq(me.performer.name, "floored")
@@ -42,7 +46,17 @@ test.run(function()
   test.eq(me:receive({ damage = 50 }, boss), "dodged", "not while it is down")
   waitFor(function() return Arena.state(player) == "rise" end, 3, "the player to get up")
   test.eq(me.performer.name, "floored", "still the same")
+  test.near(player.position.y, 0.9, 0.1, "on the ground again")
   test.ok(player.position.z > 30.5, "thrown off")
+  stand(2.5)
+
+  -- Something takes the player off the blade: they fall, unhurt, and are soon free
+  test.ok(foe:perform("bossImpale"))
+  waitFor(function() return player.position.y > 2.8 end, 5, "the player to be lifted again")
+  boss:stopPair()
+  waitFor(function() return me.performer.name == "floored" end, 0.2, "the player to fall")
+  test.eq(me.fighter.health, 100)
+  waitFor(function() return not me.performer:busy() end, 3, "the player to be free")
   stand(2.5)
 
   -- A dodge goes through it

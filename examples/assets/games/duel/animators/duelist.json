@@ -27,8 +27,9 @@
     {"name": "stab", "clip": "1H_Melee_Attack_Stab", "speed": 1.1, "loop": false, "events": [{"name": "wound", "from": 0.25, "to": 0.4}, {"name": "release", "from": 0.68, "to": 1}]},
     {"name": "stabbed", "clip": "Hit_B", "speed": 0.42, "loop": false},
     {"name": "reel", "clip": "PickUp", "speed": 1.0, "loop": false},
-    {"name": "bossImpale", "clip": "1H_Melee_Attack_Stab", "speed": 0.5, "loop": false, "events": [{"name": "aim", "from": 0, "to": 0.2}, {"name": "lunge", "from": 0.2, "to": 0.3}, {"name": "seize", "from": 0.24, "to": 0.36}, {"name": "wound", "from": 0.38, "to": 0.5}, {"name": "release", "from": 0.7, "to": 1}]},
-    {"name": "impaled", "clip": "Hit_B", "speed": 0.3, "loop": false},
+    {"name": "bossImpale", "clip": "1H_Melee_Attack_Stab", "speed": 0.5, "loop": false, "events": [{"name": "aim", "from": 0, "to": 0.2}, {"name": "lunge", "from": 0.2, "to": 0.3}, {"name": "seize", "from": 0.24, "to": 0.36}, {"name": "wound", "from": 0.38, "to": 0.5}, {"name": "lift", "from": 0.52, "to": 0.7}]},
+    {"name": "bossHoist", "clip": "1H_Melee_Attack_Chop", "speed": 0.5, "loop": false, "events": [{"name": "release", "from": 0.57, "to": 1}]},
+    {"name": "impaled", "clip": "Hit_B", "speed": 0.2, "loop": false, "footIK": false},
     {"name": "floored", "clip": "Death_A", "speed": 1.4, "loop": false, "footIK": false, "events": [{"name": "lunge", "from": 0, "to": 0.35}, {"name": "invulnerable", "from": 0, "to": 1}]},
     {"name": "rise", "clip": "Lie_StandUp", "speed": 1.6, "loop": false, "footIK": false, "events": [{"name": "invulnerable", "from": 0, "to": 0.7}]}
   ],
@@ -49,6 +50,7 @@
     {"from": "any", "to": "bossRoar", "fade": 0.15, "when": [{"param": "action", "op": "==", "value": 14}]},
     {"from": "any", "to": "floored", "fade": 0.08, "when": [{"param": "action", "op": "==", "value": 15}]},
     {"from": "any", "to": "bossImpale", "fade": 0.15, "when": [{"param": "action", "op": "==", "value": 16}]},
+    {"from": "any", "to": "bossHoist", "fade": 0.3, "when": [{"param": "action", "op": "==", "value": 17}]},
     {"from": "locomotion", "to": "air", "fade": 0.15, "when": [{"param": "grounded", "op": "false"}]},
     {"from": "landing", "to": "air", "fade": 0.15, "when": [{"param": "grounded", "op": "false"}]},
     {"from": "air", "to": "landing", "fade": 0.1, "when": [{"param": "grounded"}]},
@@ -72,6 +74,7 @@
     {"from": "stabbed", "to": "reel", "fade": 0.15},
     {"from": "reel", "to": "locomotion", "fade": 0.25},
     {"from": "bossImpale", "to": "locomotion", "fade": 0.25},
+    {"from": "bossHoist", "to": "locomotion", "fade": 0.25},
     {"from": "impaled", "to": "locomotion", "fade": 0.2},
     {"from": "floored", "to": "rise", "fade": 0.1},
     {"from": "rise", "to": "locomotion", "fade": 0.2}

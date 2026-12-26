@@ -665,7 +665,9 @@ void LuaBindings::bindEntity() {
           pair.clip = fieldOr(*options, "clip", pair.clip);
           pair.targetState = fieldOr(*options, "targetState", pair.targetState);
           pair.targetClip = fieldOr(*options, "targetClip", pair.targetClip);
-          pair.offset = fieldOr(*options, "offset", pair.offset);
+          if (const sol::optional<glm::vec3> offset = optionalField<glm::vec3>(*options, "offset"))
+            pair.offset = *offset;
+          pair.bone = fieldOr(*options, "bone", pair.bone);
           pair.turn = fieldOr(*options, "turn", pair.turn);
           pair.bringTarget = fieldOr(*options, "bringTarget", pair.bringTarget);
           pair.blend = fieldOr(*options, "blend", pair.blend);

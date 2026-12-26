@@ -27,7 +27,7 @@ return {
   guardBroken = { id = 6, state = "guardBroken" },
   stabbed = { state = "stabbed", into = "reel" },
   impaled = { state = "impaled" },
-  floored = { id = 15, state = "floored", into = "rise", lunge = -7 },
+  floored = { id = 15, state = "floored", into = "rise", lunge = -3.5 },
 
   -- The guard's: the same clips with other timings, so each has to be read
   chop = { id = 7, state = "chop", cost = 20, lunge = 2.4, cancels = true, reach = 1.7, stop = 0.06,
@@ -49,5 +49,6 @@ return {
                blow = { damage = 30, poise = 60, stamina = 60 },
                wave = { radius = 4.2, blow = { damage = 16, poise = 40, stamina = 40 } } },
   bossImpale = { id = 16, state = "bossImpale", lunge = 5, reach = 4.5, seize = "impale" },
+  bossHoist = { id = 17, state = "bossHoist" }, -- whoever is on its blade, up and then down
   bossRoar = { id = 14, state = "bossRoar" },
 }
