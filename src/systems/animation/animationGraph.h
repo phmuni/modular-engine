@@ -42,6 +42,9 @@ struct AnimationGraph {
     std::string reference; // an additive layer's reference clip; empty: the first frame of the state's own clip
     float speed = 1.0f;
     bool loop = true;
+    // A float parameter that says where in the clip it is, in clips (a blend: cycles), instead of a clock: 0.25 a
+    // quarter through, 1.25 the same a lap later when it loops. `speed` does not count then. Empty: the clock.
+    std::string timeParam;
     std::string blendParam, blendParamY; // y: empty for a blend by one parameter
     std::vector<BlendPoint> blend;       // ascending by `at`, x first
     std::vector<Event> events;

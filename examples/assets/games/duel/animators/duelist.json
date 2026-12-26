@@ -1,7 +1,7 @@
 {
   "default": "locomotion",
   "footIK": true,
-  "params": {"speed": "float", "forward": "float", "side": "float", "action": "float", "grounded": {"type": "bool", "default": true}, "block": "bool", "hit": "trigger"},
+  "params": {"speed": "float", "forward": "float", "side": "float", "action": "float", "grounded": {"type": "bool", "default": true}, "block": "bool", "hit": "trigger", "climbing": "bool", "climb": "float"},
   "states": [
     {"name": "locomotion", "blend": {"param": ["side", "forward"], "clips": [
       {"clip": "Idle", "at": [0, 0]}, {"clip": "Walking_A", "at": [0, 0.68]}, {"clip": "Running_A", "at": [0, 2.84]}, {"clip": "Running_A", "at": [0, 4], "speed": 1.4},
@@ -31,7 +31,8 @@
     {"name": "bossHoist", "clip": "1H_Melee_Attack_Chop", "speed": 0.5, "loop": false, "events": [{"name": "release", "from": 0.57, "to": 1}]},
     {"name": "impaled", "clip": "Hit_B", "speed": 0.2, "loop": false, "footIK": false},
     {"name": "floored", "clip": "Death_A", "speed": 1.4, "loop": false, "footIK": false, "events": [{"name": "lunge", "from": 0, "to": 0.35}, {"name": "invulnerable", "from": 0, "to": 1}]},
-    {"name": "rise", "clip": "Lie_StandUp", "speed": 1.6, "loop": false, "footIK": false, "events": [{"name": "invulnerable", "from": 0, "to": 0.7}]}
+    {"name": "rise", "clip": "Lie_StandUp", "speed": 1.6, "loop": false, "footIK": false, "events": [{"name": "invulnerable", "from": 0, "to": 0.7}]},
+    {"name": "climb", "clip": "Climb", "time": "climb", "footIK": false}
   ],
   "transitions": [
     {"from": "any", "to": "light1", "fade": 0.1, "when": [{"param": "action", "op": "==", "value": 1}]},
@@ -51,6 +52,9 @@
     {"from": "any", "to": "floored", "fade": 0.08, "when": [{"param": "action", "op": "==", "value": 15}]},
     {"from": "any", "to": "bossImpale", "fade": 0.15, "when": [{"param": "action", "op": "==", "value": 16}]},
     {"from": "any", "to": "bossHoist", "fade": 0.3, "when": [{"param": "action", "op": "==", "value": 17}]},
+    {"from": "any", "to": "climb", "fade": 0.2, "when": [{"param": "climbing"}]},
+    {"from": "climb", "to": "air", "fade": 0.15, "when": [{"param": "climbing", "op": "false"}, {"param": "grounded", "op": "false"}]},
+    {"from": "climb", "to": "locomotion", "fade": 0.2, "when": [{"param": "climbing", "op": "false"}]},
     {"from": "locomotion", "to": "air", "fade": 0.15, "when": [{"param": "grounded", "op": "false"}]},
     {"from": "landing", "to": "air", "fade": 0.15, "when": [{"param": "grounded", "op": "false"}]},
     {"from": "air", "to": "landing", "fade": 0.1, "when": [{"param": "grounded"}]},

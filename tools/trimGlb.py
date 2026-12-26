@@ -11,6 +11,8 @@ The knight (examples/assets/models/knight) is Knight.glb from KayKit: Adventurer
 Jump_Land,Dodge_Forward,1H_Melee_Attack_Chop,1H_Melee_Attack_Slice_Diagonal,1H_Melee_Attack_Stab,Block,Blocking,\\
 Block_Hit,Hit_A,Hit_B,PickUp,Death_A,Lie_StandUp \\
     --drop 1H_Sword_Offhand,Badge_Shield,Rectangle_Shield,Spike_Shield,2H_Sword
+
+and then given a Climb clip by tools/addClimbClip.py.
 """
 
 import argparse

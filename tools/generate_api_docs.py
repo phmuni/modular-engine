@@ -50,7 +50,7 @@ CPP_PAGES = {
 }
 
 # Component structs left out of the components page: the engine's own bookkeeping, not something a game sets
-INTERNAL_COMPONENTS = {"Particle", "TrailPoint", "TerrainData", "Hit", "CharacterCapsule", "NavLinkArc", "PrefabPart",
+INTERNAL_COMPONENTS = {"Particle", "TrailPoint", "TerrainData", "Hit", "CharacterCapsule", "NavLinkArc", "LadderWay", "LadderPlace", "PrefabPart",
                        "PrefabInstance", "SaveId"}
 
 

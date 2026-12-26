@@ -37,3 +37,7 @@ struct CharacterCapsule {
 inline CharacterCapsule characterCapsule(const CharacterController &controller, const glm::vec3 &scale) {
   return {controller.radius * std::max(std::abs(scale.x), std::abs(scale.z)), controller.height * std::abs(scale.y)};
 }
+// How far the Transform is above the feet: half the capsule, or nothing for an entity with no controller
+inline glm::vec3 characterAboveFeet(const CharacterController *controller, const glm::vec3 &scale) {
+  return glm::vec3(0.0f, controller ? characterCapsule(*controller, scale).height * 0.5f : 0.0f, 0.0f);
+}

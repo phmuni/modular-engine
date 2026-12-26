@@ -443,6 +443,10 @@ static bool readsParam(const json &blend, const std::string &param) {
   return std::find(names.begin(), names.end(), param) != names.end();
 }
 
+static bool isTimeOf(const json &state, const std::string &param) {
+  return state.contains("time") && state["time"].is_string() && state["time"].get<std::string>() == param;
+}
+
 std::vector<AnimatorDocument::ParamUse> AnimatorDocument::usesOf(const std::string &param) const {
   std::vector<ParamUse> uses;
   for (const std::string &layerName : layerNames()) {
@@ -458,9 +462,12 @@ std::vector<AnimatorDocument::ParamUse> AnimatorDocument::usesOf(const std::stri
             if (condition.value("param", std::string()) == param)
               uses.push_back({"a condition" + where, false});
     if (set->contains("states") && (*set)["states"].is_array())
-      for (const json &state : (*set)["states"])
+      for (const json &state : (*set)["states"]) {
         if (state.contains("blend") && readsParam(state["blend"], param))
           uses.push_back({"the blend of state \"" + state.value("name", std::string()) + "\"" + where, true});
+        if (isTimeOf(state, param))
+          uses.push_back({"the time of state \"" + state.value("name", std::string()) + "\"" + where, true});
+      }
     if (layerName != AnimationGraph::kBaseLayer && set->contains("weight") && (*set)["weight"].is_string() &&
         (*set)["weight"].get<std::string>() == param)
       uses.push_back({"the weight of layer \"" + layerName + "\"", true});
@@ -712,12 +719,15 @@ bool AnimatorDocument::renameParam(const std::string &from, const std::string &t
             if (condition.value("param", std::string()) == from)
               condition["param"] = to;
     if (set->contains("states") && (*set)["states"].is_array())
-      for (json &state : (*set)["states"])
+      for (json &state : (*set)["states"]) {
         if (state.contains("blend") && readsParam(state["blend"], from)) {
           std::vector<std::string> names = blendParams(state["blend"]);
           std::replace(names.begin(), names.end(), from, to);
           setBlendParams(state["blend"], names[0], names.size() > 1 ? names[1] : std::string());
         }
+        if (isTimeOf(state, from))
+          state["time"] = to;
+      }
     if (layerName != AnimationGraph::kBaseLayer && set->contains("weight") && (*set)["weight"].is_string() &&
         (*set)["weight"].get<std::string>() == from)
       (*set)["weight"] = to;

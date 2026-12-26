@@ -16,6 +16,9 @@ local Moves = require("games/duel/scripts/combat/moves")
 local Duelist = {}
 Duelist.__index = Duelist
 
+-- What one lap of the Climb clip takes a knight up: two rungs of world/ladder.lua (tools/addClimbClip.py)
+local CLIMB_LAP = 0.4
+
 -- The ribbon its blade leaves while it can hurt (see `swing`)
 local function trail(sword)
   local ribbon = sword:addTrail()
@@ -51,7 +54,7 @@ end
 -- Starts a move if it may and can pay for it
 function Duelist:perform(name)
   local stamina = self.fighter.stamina
-  if self.fighter:dead() or not self.performer:free() or (stamina and not stamina:canAct()) then
+  if self.fighter:dead() or not self.performer:free() or (stamina and not stamina:canAct()) or self.entity:navLink() then
     return false
   end
   if not self.performer:start(name) then
@@ -118,6 +121,9 @@ local function react(self, outcome, blow, attacker)
     Feedback.sound(outcome == "blocked" and "block" or "guard_break", chest)
   elseif outcome ~= "dodged" and outcome ~= "dead" then
     self:bleed(attacker, 18)
+  end
+  if outcome == "guardBroken" or outcome == "staggered" or outcome == "killed" then
+    entity:finishNavLink() -- off the ladder
   end
   if outcome == "guardBroken" then
     self.performer:start("guardBroken", true)
@@ -209,13 +215,31 @@ function Duelist:update(dt, options)
   return performer:inWindow("lunge") and self.entity.forward * (performer.move.lunge or 0) or vec3(0)
 end
 
--- What the machine needs to walk the model: how fast, and how much of it is ahead and to the side of where it faces
+-- On a ladder both hands are for the rungs
+local function holdRungs(self, holds)
+  if holds ~= (self.climbs or false) then
+    self.climbs = holds
+    self.model:setVisible(not holds, "1H_Sword")
+    self.model:setVisible(not holds, "Round_Shield")
+    self.model:setParam("climbing", holds)
+  end
+end
+
+-- What the machine needs to walk the model: how fast, and how much of it is ahead and to the side of where it faces. On
+-- a ladder it climbs, and walks over the edge at the top.
 function Duelist:walk(velocity)
   local entity, model = self.entity, self.model
+  local ladder = entity:climbing()
+  local overEdge = ladder and ladder.over and ladder.height >= ladder.length
+  holdRungs(self, ladder ~= nil and not overEdge)
+  if ladder then
+    model:setParam("climb", ladder.height / (CLIMB_LAP * self.size))
+    velocity = overEdge and entity.forward * ladder.speed or vec3(0)
+  end
   model:setParam("speed", velocity:length())
   model:setParam("forward", velocity:dot(entity.forward))
   model:setParam("side", velocity:dot(entity.right))
-  model:setParam("grounded", entity.onGround)
+  model:setParam("grounded", entity.onGround or overEdge or false)
 end
 
 return Duelist

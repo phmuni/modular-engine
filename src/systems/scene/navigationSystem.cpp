@@ -1,6 +1,7 @@
 // The navigation mesh: tiles built by Recast from the physics world's triangles, queried with Detour.
 
 #include "systems/scene/navigationSystem.h"
+#include "systems/scene/navigationMotion.h"
 
 #include "components/characterController.h"
 #include "components/transform.h"
@@ -46,7 +47,6 @@ constexpr float kLinkApproach = 1.0f;       // seconds an agent may take to get 
 constexpr float kStraightTolerance = 0.06f; // points of a path within this of the line between their neighbors go
 constexpr int kMaxAgents = 256;
 constexpr float kMaxAgentRadius = 1.0f; // sizes the crowd's search grid: a bigger agent still works, a bit slower
-constexpr float kAgentTeleport = 1.0f;  // a body this far from its agent's place is a jump: the agent starts over
 constexpr float kArrivalHeight = 1.0f;  // how far above or below the target an agent may be and have arrived
 constexpr float kSightLifetime = 0.5f;  // game seconds a sight check stays in the debug view
 
@@ -89,6 +89,7 @@ struct NavigationSystem::Impl {
     NavLink settings;
     glm::vec3 from{0.0f}, to{0.0f};
     glm::vec3 last{0.0f}; // where the feet were put last
+    bool waiting = false; // on a ladder, for a climber in its way
     bool started = false;
     float time = 0.0f, seconds = 0.0f;
   };
@@ -662,7 +663,8 @@ struct NavigationSystem::Impl {
 };
 
 NavigationSystem::NavigationSystem(PhysicsSystem &physicsSystem, ComponentManager &componentManager)
-    : m_physics(physicsSystem), m_impl(std::make_unique<Impl>(physicsSystem, componentManager)) {}
+    : m_physics(physicsSystem), m_components(componentManager),
+      m_impl(std::make_unique<Impl>(physicsSystem, componentManager)) {}
 
 NavigationSystem::~NavigationSystem() = default;
 
@@ -1040,19 +1042,9 @@ float horizontalDistance(const glm::vec3 &a, const glm::vec3 &b) {
   return glm::distance(glm::vec2(a.x, a.z), glm::vec2(b.x, b.z));
 }
 
-// How far the Transform is above the body's feet: a character's is the capsule's middle
-glm::vec3 aboveFeet(const CharacterController *character, const Transform &transform) {
-  return glm::vec3(0.0f, character ? characterCapsule(*character, transform.scale).height * 0.5f : 0.0f, 0.0f);
-}
-
 void faceAlong(const NavAgent &settings, Transform &transform, const glm::vec3 &velocity, float deltaTime) {
-  if (!settings.faceMovement || glm::length(glm::vec2(velocity.x, velocity.z)) <= 0.15f || deltaTime <= 0.0f)
-    return;
-  // A heading of 0 looks down -Z
-  const float wanted = glm::degrees(std::atan2(-velocity.x, -velocity.z));
-  const float difference = std::fmod(wanted - transform.rotation.y + 540.0f, 360.0f) - 180.0f;
-  const float step = settings.turnSpeed * deltaTime;
-  transform.rotation.y += glm::clamp(difference, -step, step);
+  if (settings.faceMovement && glm::length(glm::vec2(velocity.x, velocity.z)) > 0.15f)
+    turnToward(transform, velocity, settings.turnSpeed * deltaTime);
 }
 } // namespace
 
@@ -1147,15 +1139,43 @@ bool NavigationSystem::isLinkConnected(Entity link) const {
 }
 
 Entity NavigationSystem::agentLink(Entity entity) const {
+  if (const auto climber = m_climbers.find(entity); climber != m_climbers.end())
+    return climber->second.link;
   const auto it = m_impl->agents.find(entity);
   return it != m_impl->agents.end() && it->second.crossing && it->second.crossing->started ? it->second.crossing->link
                                                                                            : -1;
 }
 
-bool NavigationSystem::finishLink(Entity entity) {
-  if (agentLink(entity) == -1)
+std::vector<Entity> NavigationSystem::agentsOn(Entity link) const {
+  std::vector<Entity> on;
+  for (const auto &[entity, record] : m_impl->agents)
+    if (record.crossing && record.crossing->started && record.crossing->link == link)
+      on.push_back(entity);
+  return on;
+}
+
+std::optional<LadderPlace> NavigationSystem::agentClimbing(Entity entity) const {
+  const auto it = m_impl->agents.find(entity);
+  if (it == m_impl->agents.end() || !it->second.crossing || !it->second.crossing->started ||
+      it->second.crossing->settings.type != NavLinkType::Climb || !m_components.has<Transform>(entity))
+    return std::nullopt;
+  const Impl::Crossing &crossing = *it->second.crossing;
+  const LadderWay ladder(crossing.settings, crossing.from, crossing.to);
+  const Transform &transform = m_components.get<Transform>(entity);
+  const float at = ladder.nearest(
+      transform.position - characterAboveFeet(m_components.tryGet<CharacterController>(entity), transform.scale));
+  const float speed = crossing.settings.manual || crossing.waiting ? 0.0f : ladder.length / crossing.seconds;
+  return LadderPlace{std::min(at, ladder.climb), ladder.climb, crossing.from.y <= crossing.to.y ? speed : -speed,
+                     at > ladder.climb};
+}
+
+bool NavigationSystem::finishLink(Entity entity) { return letGo(entity) || endCrossing(entity); }
+
+bool NavigationSystem::endCrossing(Entity entity) {
+  const auto it = m_impl->agents.find(entity);
+  if (it == m_impl->agents.end() || !it->second.crossing || !it->second.crossing->started)
     return false;
-  std::optional<Impl::Crossing> &crossing = m_impl->agents.at(entity).crossing;
+  std::optional<Impl::Crossing> &crossing = it->second.crossing;
   m_physics.setCharacterCarried(entity, false);
   m_linkEvents.push_back({entity, crossing->link, false});
   crossing.reset();
@@ -1168,6 +1188,9 @@ void NavigationSystem::cancelLinks() {
       m_physics.setCharacterCarried(entity, false);
     record.crossing.reset();
   }
+  for (const auto &[entity, climber] : m_climbers)
+    m_physics.setCharacterCarried(entity, false);
+  m_climbers.clear();
   m_linkEvents.clear();
 }
 
@@ -1178,7 +1201,7 @@ void NavigationSystem::crossLink(Entity entity, float deltaTime) {
   const NavAgent &settings = m_impl->components.get<NavAgent>(entity);
   Transform &transform = m_impl->components.get<Transform>(entity);
   CharacterController *character = m_impl->components.tryGet<CharacterController>(entity);
-  const glm::vec3 up = aboveFeet(character, transform);
+  const glm::vec3 up = characterAboveFeet(character, transform.scale);
   const glm::vec3 feet = transform.position - up;
   const auto standStill = [&] {
     if (character && record.driving)
@@ -1250,12 +1273,25 @@ void NavigationSystem::crossLink(Entity entity, float deltaTime) {
     return;
   }
   const float part = std::min(crossing.time / crossing.seconds, 1.0f);
-  crossing.last = navLinkPoint(crossing.settings, crossing.from, crossing.to, part);
+  const glm::vec3 next = navLinkPoint(crossing.settings, crossing.from, crossing.to, part);
+  if (crossing.settings.type == NavLinkType::Climb) {
+    const LadderWay ladder(crossing.settings, crossing.from, crossing.to);
+    if (settings.faceMovement)
+      turnToward(transform, ladder.top - ladder.bottom, settings.turnSpeed * deltaTime);
+    crossing.waiting = climberInTheWay(entity, crossing.link, ladder, ladder.nearest(feet), ladder.nearest(next), true);
+    if (crossing.waiting) {
+      crossing.time -= deltaTime; // it waits below, or above
+      record.velocity = glm::vec3(0.0f);
+      return;
+    }
+  }
+  crossing.last = next;
   transform.position = crossing.last + up;
   record.velocity = (crossing.to - crossing.from) / crossing.seconds;
   carry(record.velocity);
   record.velocity.y = 0.0f;
-  faceAlong(settings, transform, record.velocity, deltaTime);
+  if (crossing.settings.type != NavLinkType::Climb)
+    faceAlong(settings, transform, record.velocity, deltaTime);
   if (part >= 1.0f)
     finishLink(entity);
 }
@@ -1265,6 +1301,8 @@ void NavigationSystem::updateAgents(float deltaTime) {
   ComponentManager &components = impl.components;
   const auto started = std::chrono::steady_clock::now();
   m_agentTime += std::max(deltaTime, 0.0f);
+  if (deltaTime > 0.0f)
+    updateClimbers(deltaTime);
 
   // Agents that lost their entity or component leave the crowd; new ones get a record
   for (auto it = impl.agents.begin(); it != impl.agents.end();) {
@@ -1274,7 +1312,7 @@ void NavigationSystem::updateAgents(float deltaTime) {
     }
     if (impl.crowd && it->second.slot >= 0)
       impl.crowd->removeAgent(it->second.slot);
-    finishLink(it->first);
+    endCrossing(it->first);
     if (CharacterController *character = components.tryGet<CharacterController>(it->first);
         character && it->second.driving)
       character->move = glm::vec3(0.0f);
@@ -1302,7 +1340,8 @@ void NavigationSystem::updateAgents(float deltaTime) {
     const Transform &transform = components.get<Transform>(entity);
     if (record.crossing)
       continue;
-    const glm::vec3 feet = transform.position - aboveFeet(components.tryGet<CharacterController>(entity), transform);
+    const glm::vec3 feet =
+        transform.position - characterAboveFeet(components.tryGet<CharacterController>(entity), transform.scale);
     if (record.slot >= 0) {
       dtCrowdAgent *agent = crowd.getEditableAgent(record.slot);
       if (glm::distance(toGlm(agent->npos), feet) > kAgentTeleport) {

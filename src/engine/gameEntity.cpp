@@ -498,6 +498,20 @@ GameEntity GameEntity::navLink() const {
 
 bool GameEntity::finishNavLink() { return m_engine && m_engine->navigationSystem().finishLink(m_id); }
 
+bool GameEntity::climb(const GameEntity &ladder, float reach) {
+  return valid() && ladder.valid() && !pairedWith().valid() &&
+         m_engine->navigationSystem().climb(m_id, ladder.id(), reach);
+}
+
+void GameEntity::setClimbSpeed(float speed) {
+  if (m_engine)
+    m_engine->navigationSystem().setClimbSpeed(m_id, speed);
+}
+
+std::optional<LadderPlace> GameEntity::climbing() const {
+  return m_engine ? m_engine->navigationSystem().climbing(m_id) : std::nullopt;
+}
+
 float GameEntity::distanceTo(const GameEntity &other) const { return glm::distance(position(), other.position()); }
 
 std::string GameEntity::layer() const {

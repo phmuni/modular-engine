@@ -393,6 +393,62 @@
      }
     }
    }
+  },
+  {
+   "name": "Watch",
+   "components": {
+    "Transform": {
+     "position": [
+      13,
+      1.5,
+      48
+     ],
+     "scale": [
+      6,
+      3,
+      6
+     ]
+    },
+    "Model": {
+     "path": "../assets/models/box/box.obj",
+     "parts": [
+      {
+       "part": 0,
+       "color": [
+        0.42,
+        0.39,
+        0.34
+       ],
+       "metallic": 0,
+       "roughness": 0.9
+      }
+     ]
+    },
+    "RigidBody": {
+     "type": "static",
+     "shape": "box"
+    }
+   }
+  },
+  {
+   "name": "Ladder",
+   "components": {
+    "Transform": {
+     "position": [
+      9.47,
+      0,
+      48
+     ],
+     "rotation": [
+      0,
+      -90,
+      0
+     ]
+    },
+    "Script": {
+     "path": "games/duel/scripts/world/ladder.lua"
+    }
+   }
   }
  ]
 }

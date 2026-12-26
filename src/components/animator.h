@@ -26,7 +26,9 @@ struct Animator {
   float time = 0.0f;  // seconds into it
   float speed = 1.0f; // 2: twice as fast, negative: backward
   bool loop = true;
-  bool playing = true;   // a clip that does not loop stops (playing = false) at its end
+  bool playing = true; // a clip that does not loop stops (playing = false) at its end
+  // Runtime, not saved: a state's "time" parameter moves it, and `speed` is only what this frame takes to get there
+  bool driven = false;
   RootMotion rootMotion; // runtime, not saved: set by the machine's state or by a manual play
 
   // The clips mixed (set by the AnimationStateMachine for a state that blends by parameters), `clip` among them: the

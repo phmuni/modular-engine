@@ -72,6 +72,8 @@ float time = 0.0f; // seconds into it
 float speed = 1.0f; // 2: twice as fast, negative: backward
 bool loop = true;
 bool playing = true; // a clip that does not loop stops (playing = false) at its end
+// Runtime, not saved: a state's "time" parameter moves it, and `speed` is only what this frame takes to get there
+bool driven = false;
 RootMotion rootMotion; // runtime, not saved: set by the machine's state or by a manual play
 // The clips mixed (set by the AnimationStateMachine for a state that blends by parameters), `clip` among them: the
 // first. While there are any, even one, `time` is how far along the cycle they are, 0 to 1, so that they stay in step
@@ -653,7 +655,9 @@ A way across what the navigation map does not join (Detour's off-mesh connection
 
 Each end needs walkable ground within `radius` of it on the ground and about a step in height (the map keeps an agent's radius away from walls and edges, so an end at the very edge still finds it). The far end is in the map's tile of the near one or in a tile beside it: a link of up to 12.8 units always is, at the default cell size.
 
-An agent that comes to a link walks to its end and is taken across by the engine: over an arc (Jump) or straight (Climb, Walk), through anything in the way and without gravity. Its script hears onNavLink(self, link, "start") as it leaves the ground and "end" as it is over, to play the animation. With `manual` the script sets the entity's position itself in between (gravity does not pull it either, and a character's `move` does nothing) and says when it is done (GameEntity::finishNavLink).
+An agent that comes to a link walks to its end and is taken across by the engine: over an arc (Jump), up a ladder and over its edge (Climb, see LadderWay) or straight (Walk), through anything in the way and without gravity. Its script hears onNavLink(self, link, "start") as it leaves the ground and "end" as it is over, to play the animation. With `manual` the script sets the entity's position itself in between (gravity does not pull it either, and a character's `move` does nothing) and says when it is done (GameEntity::finishNavLink).
+
+A Climb link is a ladder for the player's character too, one with no NavAgent: GameEntity::climb gets on it, at the speed the game gives (setClimbSpeed), and the same events and finishNavLink go with it. It needs no navigation map.
 
 ```cpp
 enum class NavLinkType { Jump, Climb, Walk };
@@ -665,6 +669,7 @@ glm::vec3 to{0.0f, 0.0f, -3.0f}; // the far end, in the entity's own space (it t
 bool bidirectional = true; // off: only from the entity to `to` (a ledge too high to climb back)
 float radius = 0.6f; // how far from each end the walkable ground may be
 float jumpHeight = 0.5f; // Jump: how far above the higher end the arc goes
+float ledge = 1.0f; // Climb: the last of the way, on the level over the top's edge (see LadderWay)
 float duration = 0.0f; // seconds the crossing takes; 0 works it out (see navLinkSeconds)
 bool manual = false; // the script carries the agent across
 bool enabled = true; // off: no path goes over it

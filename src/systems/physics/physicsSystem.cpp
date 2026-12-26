@@ -682,6 +682,7 @@ struct PhysicsSystem::Impl {
     uint32_t layerVersion = 0;
     int layerIndex = 0;
     Motion motion;
+    std::optional<float> launch; // (see launchCharacter)
   };
   std::unordered_map<Entity, CharacterRecord> characters;
   bool interpolation = false;
@@ -1587,6 +1588,7 @@ struct PhysicsSystem::Impl {
     if (carriedCharacters.count(entity) > 0) {
       character.SetLinearVelocity(JPH::Vec3::sZero()); // it falls from rest once it is let go
       controller.jump = 0.0f;
+      record.launch.reset();
       return;
     }
     const JPH::ObjectLayer objectLayer = Layers::objectLayer(record.layerIndex, true);
@@ -1597,6 +1599,9 @@ struct PhysicsSystem::Impl {
     // vertical speed. Gravity pulls either way, and it goes where the game asks horizontally.
     JPH::Vec3 velocity =
         onGround ? character.GetGroundVelocity() : JPH::Vec3(0.0f, character.GetLinearVelocity().GetY(), 0.0f);
+    if (record.launch)
+      velocity = JPH::Vec3(0.0f, *record.launch, 0.0f);
+    record.launch.reset();
     if (onGround && usable(entity, "jump", glm::vec3(controller.jump)) && controller.jump > 0.0f)
       velocity += JPH::Vec3(0.0f, controller.jump, 0.0f);
     controller.jump = 0.0f;
@@ -1807,10 +1812,18 @@ glm::vec3 PhysicsSystem::getAngularVelocity(Entity entity) const {
 
 void PhysicsSystem::stopCharacter(Entity entity) {
   const auto it = m_impl->characters.find(entity);
-  if (it != m_impl->characters.end())
+  if (it != m_impl->characters.end()) {
     it->second.character->SetLinearVelocity(JPH::Vec3::sZero());
+    it->second.launch.reset();
+  }
   if (CharacterController *controller = m_impl->componentManager.tryGet<CharacterController>(entity))
     controller->velocity = glm::vec3(0.0f);
+}
+
+void PhysicsSystem::launchCharacter(Entity entity, float speed) {
+  const auto it = m_impl->characters.find(entity);
+  if (it != m_impl->characters.end() && m_impl->usable(entity, "launch speed", glm::vec3(speed)))
+    it->second.launch = speed;
 }
 
 void PhysicsSystem::setAngularVelocity(Entity entity, const glm::vec3 &velocity) {

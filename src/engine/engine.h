@@ -333,7 +333,8 @@ public:
   // changes, in the order they happened for each machine; a listener may change anything, the entities it was told of
   // are checked to be alive before each one. Lua scripts get onAnimationEvent(self, name, phase, layer).
   void onAnimationEvent(std::function<void(const GameEntity &, const AnimationEvent &)> listener);
-  // Calls `listener` when an agent starts (true) or ends (false) its way over a NavLink: the agent and the link's
+  // Calls `listener` when an agent starts (true) or ends (false) its way over a NavLink, or a character gets on or off
+  // a ladder (GameEntity::climb): it and the link's
   // entity (which may be gone by the end). Lua scripts get onNavLink(self, link, "start" or "end").
   void onNavLink(std::function<void(const GameEntity &agent, const GameEntity &link, bool started)> listener);
   // Calls `listener` for each of the two of a GameEntity::pair when it ends: the entity, the other one (which may be

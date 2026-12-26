@@ -671,11 +671,12 @@ Returns `boolean`.
 
 | Field | Type | |
 | --- | --- | --- |
-| `type` | `"jump"\|"climb"\|"walk"` (optional) | An arc, or a straight line at half the agent's speed or at its speed (default "jump") |
+| `type` | `"jump"\|"climb"\|"walk"` (optional) | An arc, a ladder at half the agent's speed or a straight line at its speed (default "jump") |
 | `to` | `vec3` (optional) | The far end, in the entity's own space (default 3 units ahead). The near end is the entity's position |
 | `bidirectional` | `boolean` (optional) | Off: only from the entity to `to` (default true) |
 | `radius` | `number` (optional) | How far from each end the walkable ground may be (default 0.6) |
 | `jumpHeight` | `number` (optional) | Of a jump: how far above the higher end the arc goes (default 0.5) |
+| `ledge` | `number` (optional) | Of a climb: the last of the way, on the level over the edge at the top; the ladder leans when its ends are farther apart (default 1) |
 | `duration` | `number` (optional) | Seconds the crossing takes; 0 (the default) works it out from the distance and the agent's speed |
 | `manual` | `boolean` (optional) | The agent's script moves it across, see onNavLink (default false) |
 | `enabled` | `boolean` (optional) | Off: no path goes over it (default true) |
@@ -694,15 +695,49 @@ Takes its link off.
 
 ### `Entity:navLink()`
 
-The link this NavAgent is crossing now (from onNavLink's "start" to its "end"), or nil.
+The link this NavAgent is crossing now (from onNavLink's "start" to its "end"), or the ladder it climbs, or nil.
 
 Returns `Entity?`.
 
 ### `Entity:finishNavLink()`
 
-Ends this NavAgent's crossing of a link where it is now: how a script says it is over a `manual` one. False when it is not crossing any.
+Ends this NavAgent's crossing of a link where it is now: how a script says it is over a `manual` one. One that climbs a ladder lets go of it. False when it is on none.
 
 Returns `boolean`.
+
+### `Entity:climb(ladder, reach)`
+
+For a character that is no NavAgent, the player's: gets on the ladder, an entity with a "climb" link (setNavLink), at the nearest place of it: at its foot, from the top or in the middle of a fall. Then setClimbSpeed takes it up and down, and it comes off by itself at either end. Meanwhile `move` does nothing, it does not fall and it faces the ladder; `jump` leaps off, finishNavLink lets go, and onNavLink tells of the start and the end. It needs no navigation map. False when it cannot now: too far, limp, in a pair, on a link, the ladder is off, or somebody is on that part of it.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `ladder` | `Entity` |  |
+| `reach` | `number` (optional) | The farthest the ladder may be from its feet (default 1.5) |
+
+Returns `boolean`.
+
+### `Entity:setClimbSpeed(speed)`
+
+How fast it climbs the ladder it is on: up, or down when negative, in units per second. It stays set; 0 as it gets on.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `speed` | `number` |  |
+
+### Climbing
+
+| Field | Type | |
+| --- | --- | --- |
+| `height` | `number` | How far up the ladder it is, along it |
+| `length` | `number` | How long the ladder is |
+| `speed` | `number` | How fast it goes up now, or down when negative; 0 when somebody is in its way |
+| `over` | `boolean` | It is getting on, or going over the edge at the top, which it does by itself |
+
+### `Entity:climbing()`
+
+Where it is on the ladder it climbs, for its animation; nil when it is on none. An agent on its way over a "climb" link has it too.
+
+Returns `Climbing?`.
 
 ### `Entity:canSee(target, options)`
 

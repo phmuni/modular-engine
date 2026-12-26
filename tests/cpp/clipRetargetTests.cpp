@@ -198,7 +198,7 @@ TEST_CASE(retarget_finds_bones_by_their_part_in_the_body) {
   const ClipSharing::Result result = ClipSharing::add(bare, disguised(*original, {}));
   CHECK(result.matched);
   CHECK(result.posed);
-  CHECK_EQ(result.added, 21);
+  CHECK_EQ(result.added, 22);
   std::map<std::string, ClipSharing::Bone> found;
   for (const ClipSharing::Bone &bone : result.matches)
     found[bone.source] = bone;

@@ -1,0 +1,42 @@
+-- Ladders from Lua: Entity:climb, setClimbSpeed, climbing, and onNavLink on the climber's script
+
+test.run(function()
+  engine.create("Ground", { model = "box", position = vec3(0, -0.5, 0), scale = vec3(20, 1, 10), body = "static" })
+  engine.create("Platform", { model = "box", position = vec3(5.5, 1, 0), scale = vec3(10, 2, 10), body = "static" })
+  local ladder = engine.create("Ladder", { position = vec3(0, 0, 0) })
+  ladder:setNavLink({ type = "climb", to = vec3(1.2, 2, 0), ledge = 0.9 })
+  local hero = engine.create("Hero", { position = vec3(-0.6, 0.9, 0), character = true,
+    script = "../tests/fixtures/nav_link_listener.lua" })
+  wait(0.1)
+  test.eq(hero:climbing(), nil)
+  test.ok(not hero:climb(ladder, 0.2), "farther than its reach")
+  test.ok(hero:climb(ladder), "it gets on")
+  test.ok(hero:navLink() == ladder)
+  test.ok(hero:climbing().over, "getting there")
+  wait(0.5)
+  local on = hero:climbing()
+  test.near(on.height, 0, 1e-3)
+  test.near(on.length, math.sqrt(0.3 ^ 2 + 2 ^ 2), 1e-3, "it leans by what the ends are farther apart than the ledge")
+  test.eq(on.speed, 0)
+  test.ok(not on.over)
+  hero:setClimbSpeed(2)
+  wait(0.5)
+  test.near(hero:climbing().height, 1, 0.1)
+  test.near(hero:climbing().speed, 2, 0.05)
+  for _ = 1, 200 do
+    if not hero:climbing() then break end
+    wait()
+  end
+  wait(0.2)
+  test.near(hero.position, vec3(1.2, 2.9, 0), 0.1, "on the platform")
+  test.ok(hero.onGround)
+  test.eq(hero.calls, "start:Ladder:true end:Ladder:false ", "its script heard of both")
+
+  test.ok(hero:climb(ladder))
+  wait(1.2)
+  test.near(hero:climbing().height, on.length, 1e-3, "it hangs at the top")
+  test.ok(hero:finishNavLink(), "and lets go")
+  test.eq(hero:climbing(), nil)
+  test.ok(not pcall(function() hero:setClimbSpeed("fast") end), "a speed is a number")
+  test.ok(not pcall(function() ladder:setNavLink({ ledge = 0 / 0 }) end))
+end)

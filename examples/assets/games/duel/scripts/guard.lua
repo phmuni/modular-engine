@@ -2,7 +2,7 @@
 -- ever, and its shield breaks. This script is only its judgement.
 --
 -- patrol  walks between its points until it sees the player, or is hit
--- chase   goes to it over the navigation map
+-- chase   goes to it over the navigation map, up a ladder too
 -- duel    circles at a distance for a moment, shield up or down, facing the player...
 -- close   ...then, when it is its turn (combat/turns.lua: in a group they do not all come at once), steps in with a swing
 --         in mind, and strikes when it is in reach
@@ -47,6 +47,7 @@ properties = {
 local THINK = 0.15
 local REPATH = 0.3
 local WAIT_BACK = 0.8 -- how much farther out it circles while it is not its turn
+local SAME_FLOOR = 1.5 -- how far above or below it the player may be for it to fight
 local FOLLOW_UP = { chop = "slash", slash = "chop" }
 
 local function setState(self, state)
@@ -216,8 +217,12 @@ function states.patrol(self, dt)
   end
 end
 
+local function sameFloor(self, player)
+  return math.abs(player.position.y - self.position.y) < SAME_FLOOR
+end
+
 function states.chase(self, dt, player, way, distance)
-  if distance <= self.duelDistance and self.clock - self.lastSeen < 0.5 then
+  if distance <= self.duelDistance and sameFloor(self, player) and self.clock - self.lastSeen < 0.5 then
     beginDuel(self)
     return
   end
@@ -230,7 +235,7 @@ function states.chase(self, dt, player, way, distance)
 end
 
 function states.duel(self, dt, player, way, distance)
-  if distance > self.duelDistance * 1.6 then
+  if distance > self.duelDistance * 1.6 or not sameFloor(self, player) then
     setState(self, "chase")
     self.repath = 0
     return
@@ -328,6 +333,12 @@ function onUpdate(self, dt)
   local way, distance = self.forward, math.huge
   if player then
     way, distance = Ground.way(self.position, player.position, self.forward)
+  end
+  if self:navLink() then -- the engine takes it up the ladder
+    body:raiseGuard(false)
+    body:update(dt, {})
+    body:walk(vec3(0))
+    return
   end
   local fighting = self.state == "duel" or self.state == "close" or self.state == "rest"
 

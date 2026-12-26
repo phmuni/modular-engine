@@ -2,8 +2,9 @@
 -- combat/duelist.lua (the body), fighter.lua (what a blow does), stamina.lua, poise.lua, moves.lua (the numbers).
 --
 -- WASD walks, Shift runs, the left button attacks (again for the second swing), Shift with it is the heavy attack, the
--- right button holds the shield, Space dodges, the middle button or Tab locks on, E lights a bonfire, rests at it and walks
--- through a boss's fog. A gamepad works too.
+-- right button holds the shield, Space dodges, the middle button or Tab locks on, E lights a bonfire, rests at it, walks
+-- through a boss's fog and gets on a ladder: W and S go up and down it, faster with Shift, and Space lets go. A gamepad
+-- works too.
 
 local Stamina = require("games/duel/scripts/combat/stamina")
 local Poise = require("games/duel/scripts/combat/poise")
@@ -26,6 +27,8 @@ properties = {
   walkSpeed = 2.4,
   guardSpeed = 1.3,
   sprintSpeed = 4.0,
+  climbSpeed = 1.3,
+  climbSprint = 2.2,
   acceleration = 14,    -- units per second, per second
   turnSpeed = 600,      -- degrees per second
   aimSpeed = 300,       -- the same at the start of a swing
@@ -99,7 +102,7 @@ local function comeBack(self)
   self.buffer:clear()
 end
 
--- What is within reach that can be used (a bonfire, a fog gate), and what the screen says of it; or nil
+-- What is within reach that can be used (a bonfire, a fog gate, a ladder), and what the screen says of it; or nil
 local function usableNear(self)
   for _, thing in ipairs(engine.findTagged("usable")) do
     if self:distanceTo(thing) < (thing.reach or REACH) then
@@ -172,6 +175,20 @@ local function useThings(self)
       announce(self, "BONFIRE LIT")
     end
   end
+end
+
+local function climb(self, dt)
+  self.pace = vec3(0)
+  self.buffer:clear()
+  self.hud.prompt = "SPACE   Let go"
+  if input.pressed("dodge") then
+    self:finishNavLink()
+  end
+  self:setClimbSpeed(input.axis("moveY") * (input.down("sprint") and self.climbSprint or self.climbSpeed))
+  self.body:raiseGuard(false)
+  self.body:update(dt, {})
+  self.body:walk(vec3(0))
+  self:move(vec3(0))
 end
 
 -- What goes on whatever the player does: the dark screen and the message
@@ -308,6 +325,13 @@ function onUpdate(self, dt)
   if self.crossing then
     self.hud.prompt = ""
     cross(self, dt)
+    updateHud(self)
+    updateMarker(self)
+    return
+  end
+
+  if self:climbing() then
+    climb(self, dt)
     updateHud(self)
     updateMarker(self)
     return

@@ -67,7 +67,8 @@ onStateChanged = nil
 onAnimationEvent = nil
 ---The entity, a NavAgent, came to a NavLink and leaves the ground (`phase` "start"), or is over it ("end"): play the
 ---animation here. `link` is the link's entity, nil if it is gone. Over a `manual` link the script sets self.position
----from "start" on (neither gravity nor `move` moves it), and calls self:finishNavLink() when it is there.
+---from "start" on (neither gravity nor `move` moves it), and calls self:finishNavLink() when it is there. One that is
+---no agent hears the same as it gets on and off a ladder (self:climb).
 ---@type fun(self: Entity, link: Entity?, phase: "start"|"end")
 onNavLink = nil
 ---The pair the entity was in (`self:pair`) is over: the animation of either ended, or with `broken` it was cut short
@@ -679,11 +680,12 @@ function Entity:memory(name) end
 function Entity:setMemory(name, value) end
 
 ---@class NavLinkOptions
----@field type? "jump"|"climb"|"walk" An arc, or a straight line at half the agent's speed or at its speed (default "jump")
+---@field type? "jump"|"climb"|"walk" An arc, a ladder at half the agent's speed or a straight line at its speed (default "jump")
 ---@field to? vec3 The far end, in the entity's own space (default 3 units ahead). The near end is the entity's position
 ---@field bidirectional? boolean Off: only from the entity to `to` (default true)
 ---@field radius? number How far from each end the walkable ground may be (default 0.6)
 ---@field jumpHeight? number Of a jump: how far above the higher end the arc goes (default 0.5)
+---@field ledge? number Of a climb: the last of the way, on the level over the edge at the top; the ladder leans when its ends are farther apart (default 1)
 ---@field duration? number Seconds the crossing takes; 0 (the default) works it out from the distance and the agent's speed
 ---@field manual? boolean The agent's script moves it across, see onNavLink (default false)
 ---@field enabled? boolean Off: no path goes over it (default true)
@@ -696,14 +698,39 @@ function Entity:setNavLink(options) end
 ---Takes its link off.
 function Entity:removeNavLink() end
 
----The link this NavAgent is crossing now (from onNavLink's "start" to its "end"), or nil.
+---The link this NavAgent is crossing now (from onNavLink's "start" to its "end"), or the ladder it climbs, or nil.
 ---@return Entity?
 function Entity:navLink() end
 
----Ends this NavAgent's crossing of a link where it is now: how a script says it is over a `manual` one. False when it
----is not crossing any.
+---Ends this NavAgent's crossing of a link where it is now: how a script says it is over a `manual` one. One that climbs
+---a ladder lets go of it. False when it is on none.
 ---@return boolean
 function Entity:finishNavLink() end
+
+---For a character that is no NavAgent, the player's: gets on the ladder, an entity with a "climb" link (setNavLink), at the
+---nearest place of it: at its foot, from the top or in the middle of a fall. Then setClimbSpeed takes it up and down, and
+---it comes off by itself at either end. Meanwhile `move` does nothing, it does not fall and it faces the ladder; `jump`
+---leaps off, finishNavLink lets go, and onNavLink tells of the start and the end. It needs no navigation map. False when
+---it cannot now: too far, limp, in a pair, on a link, the ladder is off, or somebody is on that part of it.
+---@param ladder Entity
+---@param reach? number The farthest the ladder may be from its feet (default 1.5)
+---@return boolean
+function Entity:climb(ladder, reach) end
+
+---How fast it climbs the ladder it is on: up, or down when negative, in units per second. It stays set; 0 as it gets on.
+---@param speed number
+function Entity:setClimbSpeed(speed) end
+
+---@class Climbing
+---@field height number How far up the ladder it is, along it
+---@field length number How long the ladder is
+---@field speed number How fast it goes up now, or down when negative; 0 when somebody is in its way
+---@field over boolean It is getting on, or going over the edge at the top, which it does by itself
+
+---Where it is on the ladder it climbs, for its animation; nil when it is on none. An agent on its way over a "climb"
+---link has it too.
+---@return Climbing?
+function Entity:climbing() end
 
 ---Whether it sees the target: the target is within `range` of its eye, inside its field of view on the ground (centered on where
 ---it faces, see Entity.forward), and a physics raycast from its eye to the target's position hits nothing (walls, floors and

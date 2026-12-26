@@ -314,8 +314,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(NavAgent, radius, height, maxSpe
                                                 avoidance, separation, faceMovement, turnSpeed, useLinks)
 NLOHMANN_JSON_SERIALIZE_ENUM(NavLinkType,
                              {{NavLinkType::Jump, "jump"}, {NavLinkType::Climb, "climb"}, {NavLinkType::Walk, "walk"}})
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(NavLink, type, to, bidirectional, radius, jumpHeight, duration, manual,
-                                                enabled)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(NavLink, type, to, bidirectional, radius, jumpHeight, ledge, duration,
+                                                manual, enabled)
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GravityLens, schwarzschildRadius, maxMagnification)
 

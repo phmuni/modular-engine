@@ -108,6 +108,9 @@ public:
   // A character (CharacterController) stops: its fall or jump speed is dropped (GameEntity::teleport); nothing for
   // others
   void stopCharacter(Entity entity);
+  // It leaves whatever it was on at that vertical speed, in the air or not (a leap off a ladder); its `move` is the
+  // rest
+  void launchCharacter(Entity entity, float speed);
   // Forces and torques act for the frame they are asked for in: called every frame, they push the same at any rate
   void addImpulse(Entity entity, const glm::vec3 &impulse);        // kg * units/s, at the center of mass
   void addForce(Entity entity, const glm::vec3 &force);            // for this frame
@@ -173,7 +176,7 @@ public:
   void setCharacterEnabled(Entity entity, bool enabled);
   bool isCharacterEnabled(Entity entity) const;
   // A character that is carried goes where its Transform is put and nowhere else: no gravity, no `move`, nothing stops
-  // it. Its body stays in the world (blows and rays that found it still do). Used while an agent crosses a NavLink.
+  // it. Its body stays in the world (blows and rays that found it still do). Used while one crosses a NavLink.
   // With `walking`, the velocity it is carried at, it is told as on the ground and moving so; else as in the air,
   // still.
   void setCharacterCarried(Entity entity, bool carried, const std::optional<glm::vec3> &walking = std::nullopt);

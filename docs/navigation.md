@@ -102,7 +102,7 @@ comes to it walks to its end, is taken across by the engine (through anything in
 local gap = engine.create("Gap", { position = vec3(-2, 0, 0) })
 gap:setNavLink({ type = "jump", to = vec3(4, 0, 0), jumpHeight = 0.5 })                     -- an arc
 ledge:setNavLink({ type = "jump", to = vec3(0, -3, -2), bidirectional = false })            -- only down
-ladder:setNavLink({ type = "climb", to = vec3(1.2, 3, 0), duration = 2 })                   -- a straight line
+ladder:setNavLink({ type = "climb", to = vec3(1, 3, 0) })                                  -- up, and over the edge
 
 -- on the agent's script: play the animation
 function onNavLink(self, link, phase)   -- "start" as it leaves the ground, "end" as it is over
@@ -114,7 +114,7 @@ end
   radius away from edges, so put them a little inside. The far end must be in the same tile of the map as the near one or
   in one beside it: up to 12.8 units always is, at the default cell size. A longer link is warned about and ignored.
 - **Types:** `jump` goes over an arc that clears the higher end by `jumpHeight`, in the time a thrown body takes; `climb`
-  is a straight line at half the agent's `maxSpeed`; `walk` one at its speed, on its feet: `onGround` stays true and
+  goes up in front of the wall and over the edge at half the agent's `maxSpeed` (see [Ladders](#ladders)); `walk` one at its speed, on its feet: `onGround` stays true and
   `velocity` is the walk's, so the walking animation goes on (over the others it is off the ground). `duration` sets the seconds instead.
 - **`manual`:** the engine stops at the link, calls `"start"`, and the agent's script sets its position (neither gravity nor `move`
   moves it) until it calls `self:finishNavLink()`. `entity:teleport` ends the crossing too.
@@ -126,5 +126,38 @@ end
 - **Editor:** Add component > Nav Link, with a handle for each end ("Edit in viewport"); "Show navigation" draws every link,
   red when an end has no ground.
 
-C++: `GameEntity::setNavLink(NavLink)`, `removeNavLink`, `navLink`, `finishNavLink`, `Engine::onNavLink`.
+### Ladders
+
+A `climb` link is a ladder: for agents, which take it on their own, and for the player's character, which has no `NavAgent`
+and climbs it when the game says so. The way goes from the lower end straight up, and the last `ledge` units (1) on the
+level, over the edge and onto the higher end; with the ends farther apart than that, the ladder leans.
+
+```lua
+-- on the player's script
+function onUpdate(self, dt)
+  local ladder = engine.find("Ladder")
+  if self:climbing() then
+    self:setClimbSpeed(input.axis("moveY") * 1.5)       -- up and down; it comes off by itself at either end
+    if input.pressed("jump") then self:jump(4) end      -- leaps off; self:finishNavLink() just lets go
+  elseif input.pressed("use") then
+    self:climb(ladder)                                  -- false when it is too far, or cannot
+  end
+end
+```
+
+- **Getting on:** `self:climb(ladder, reach)` takes the nearest place of the ladder within `reach` (1.5) of the feet: its
+  foot, its top (it goes backward over the edge by itself), or the middle of it in a fall. No navigation map is needed.
+- **On it:** gravity and `move` do nothing, and it faces the ladder. `setClimbSpeed` stays set until the next call. It stops
+  a body's height from the next one, climber or agent, and an agent waits as far from it: head-on, it is the climber who
+  has to go back or let go. Agents still pass each other.
+- **Off it:** at an end, `finishNavLink`, a `jump`, a teleport, a ragdoll, or the ladder disabled or gone. `onNavLink`
+  tells of `"start"` and `"end"`, as for agents.
+- **Animation:** `self:climbing()` has the `height` along the ladder, its `length`, the `speed`, and `over` while it gets on or
+  goes over the edge, for agents too. A state whose [`time`](animation.md#animation-state-machines) is a parameter set to
+  `height / <what one lap of the clip climbs>` keeps the hands on the rungs at any speed, both ways.
+
+The duel's arena has one ([`world/ladder.lua`](../examples/assets/games/duel/scripts/world/ladder.lua)), with a guard who comes up it. The knight's `Climb`
+clip is made by [`tools/addClimbClip.py`](../tools/addClimbClip.py).
+
+C++: `GameEntity::climb(ladder, reach)`, `setClimbSpeed`, `climbing`, and for links `GameEntity::setNavLink(NavLink)`, `removeNavLink`, `navLink`, `finishNavLink`, `Engine::onNavLink`.
 [`examples/assets/scenes/nav_links.json`](../examples/assets/scenes/nav_links.json) has a gap, a ladder and a drop.

@@ -112,8 +112,9 @@ bool EditorUISystem::renderNavLinkSection(Engine &engine, ComponentManager &comp
     link.type = static_cast<NavLinkType>(type);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip(
-        "How the engine takes an agent across: over an arc (Jump), or in a straight line at half its speed\n"
-        "(Climb) or its speed (Walk). The entity's script hears onNavLink(self, link, phase).");
+        "How the engine takes an agent across: over an arc (Jump), up a ladder and over its edge at half its\n"
+        "speed (Climb), or in a straight line at its speed (Walk). Its script hears onNavLink(self, link, phase).\n"
+        "The player's character goes up a Climb link too: self:climb(ladder).");
   ImGui::DragFloat3("To##navlink", &link.to.x, 0.02f, -100.0f, 100.0f, "%.2f");
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("The far end, in this entity's own space. The near end is the entity's position.");
@@ -138,6 +139,12 @@ bool EditorUISystem::renderNavLinkSection(Engine &engine, ComponentManager &comp
     ImGui::SetTooltip("How far from each end the walkable ground may be");
   if (link.type == NavLinkType::Jump)
     ImGui::DragFloat("Jump height##navlink", &link.jumpHeight, 0.01f, 0.05f, 20.0f, "%.2f");
+  if (link.type == NavLinkType::Climb) {
+    ImGui::DragFloat("Ledge##navlink", &link.ledge, 0.01f, 0.0f, 20.0f, "%.2f");
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("The last of the way, on the level over the edge at the top: the ladder stands that far from\n"
+                        "the higher end. It leans when the two ends are farther apart than that.");
+  }
   ImGui::DragFloat("Duration##navlink", &link.duration, 0.01f, 0.0f, 60.0f,
                    link.duration > 0.0f ? "%.2f s" : "automatic");
   ImGui::Checkbox("Manual##navlink", &link.manual);

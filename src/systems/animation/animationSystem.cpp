@@ -131,6 +131,8 @@ int stepStates(const AnimationGraph::StateSet &set, int current, float &stateTim
       }
     duration = found > 0.0f ? duration / found : 0.0f;
   }
+  if (!state.timeParam.empty())
+    stateTime = std::max(paramValue(machine, graph, state.timeParam), 0.0f) * duration;
   // Without a clip to measure, a wait for the end of it is over
   const float played = duration > 0.0f ? stateTime / duration : 1.0e9f;
 
@@ -1069,7 +1071,7 @@ void AnimationSystem::crossfade(Entity entity, Animator &animator, const MeshAni
       animator.fadeFrom = from;
       animator.fadeFromTime = animator.time;
       animator.fadeFromBlend = animator.blend;
-      animator.fadeFromSpeed = animator.speed;
+      animator.fadeFromSpeed = animator.driven ? 0.0f : animator.speed; // (a parameter's: it stays where it was)
       animator.fadeFromLoop = previousLoop;
       animator.fadeFromFrozen = false;
       animator.fadeFromRootMotion = animator.rootMotion;
@@ -1084,6 +1086,9 @@ void AnimationSystem::crossfade(Entity entity, Animator &animator, const MeshAni
     animator.fadeFromRootMotion = RootMotion();
     m_snapshots.erase(key);
   }
+  if (animator.driven)
+    animator.speed = 1.0f;
+  animator.driven = false;
   animator.rootMotion = rootMotion;
   animator.blend.clear();
   animator.clip = clip;
@@ -1458,6 +1463,33 @@ void AnimationSystem::restartMachine(Entity entity) {
   runMachine(entity, *machine, 0.0f);
 }
 
+void AnimationSystem::driveClock(Animator &playback, const AnimationGraph::State &state,
+                                 const AnimationStateMachine &machine, const AnimationGraph &graph,
+                                 const MeshAnimation *animation, float deltaTime) {
+  if (state.timeParam.empty())
+    return;
+  playback.driven = true;
+  playback.speed = 0.0f;
+  playback.playing = true; // the end of a clip that does not loop is no end: the parameter may go back
+  if (!animation)
+    return;
+  const ClipMix clips = ClipMix::of(*animation, playback.clip, playback.blend);
+  const float seconds = clips.length();
+  float share = paramValue(machine, graph, state.timeParam);
+  if (!(seconds > 0.0f) || !std::isfinite(share))
+    return;
+  share = playback.loop ? share - std::floor(share) : std::clamp(share, 0.0f, 1.0f);
+  const float unit = clips.phase ? 1.0f : seconds; // of the clock
+  if (deltaTime <= 0.0f) {
+    playback.time = share * unit;
+    return;
+  }
+  float way = share - playback.time / unit;
+  if (playback.loop)
+    way -= std::round(way);
+  playback.speed = way * seconds / deltaTime;
+}
+
 void AnimationSystem::enterState(Entity entity, AnimationStateMachine &machine, const AnimationGraph &graph, int index,
                                  float fadeSeconds) {
   const AnimationGraph::State &state = graph.base.states[index];
@@ -1472,6 +1504,7 @@ void AnimationSystem::enterState(Entity entity, AnimationStateMachine &machine, 
   const std::string &clip = state.blend.empty() ? state.clip : state.blend.front().clip;
   crossfade(entity, *animator, animation, clip, fadeSeconds, state.loop, 0, state.rootMotion);
   driveState(*animator, state, machine, graph); // a blend shows its mix at once, even in a game that is paused
+  driveClock(*animator, state, machine, graph, animation, 0.0f);
   machine.state = state.name;
   machine.stateTime = 0.0f;
   machine.clockMoved = false;
@@ -1491,8 +1524,11 @@ void AnimationSystem::enterLayerState(Entity entity, AnimationStateMachine &mach
   runtime.presenceRate = fadeSeconds > 0.0f ? 1.0f / fadeSeconds : 0.0f;
   if (fadeSeconds <= 0.0f)
     runtime.presence = runtime.presenceTarget;
-  if (state.empty)
-    return; // the clip it played goes on while the layer fades out
+  if (state.empty) { // the clip it played goes on while the layer fades out, or stays where a parameter had it
+    if (runtime.playback.driven)
+      runtime.playback.speed = 0.0f;
+    return;
+  }
 
   const MeshAnimation *animation = animationOf(entity);
   warnOfMissingClips(animation, state, machine.path + ": state \"" + state.name + "\" of layer \"" + layer.name + "\"",
@@ -1502,6 +1538,7 @@ void AnimationSystem::enterLayerState(Entity entity, AnimationStateMachine &mach
   const float mix = runtime.presence <= 0.0f ? 0.0f : fadeSeconds;
   crossfade(entity, runtime.playback, animation, clip, mix, state.loop, layerIndex + 1);
   driveState(runtime.playback, state, machine, graph);
+  driveClock(runtime.playback, state, machine, graph, animation, 0.0f);
   runtime.reference = state.reference;
 }
 
@@ -1623,14 +1660,18 @@ int AnimationSystem::runMachine(Entity entity, AnimationStateMachine &machine, f
     AnimationStateMachine::LayerState &runtime = machine.layers[i];
     movePresence(runtime, deltaTime);
     const AnimationGraph::State &state = graph.layers[i].states[graph.layers[i].findState(runtime.state)];
-    if (!state.empty)
+    if (!state.empty) {
       driveState(runtime.playback, state, machine, graph);
+      driveClock(runtime.playback, state, machine, graph, animation, deltaTime);
+    }
   }
 
   // Drive the Animator with the state, unless a manual play took it over
   if (!machine.manual)
-    if (Animator *animator = m_componentManager.tryGet<Animator>(entity))
+    if (Animator *animator = m_componentManager.tryGet<Animator>(entity)) {
       driveState(*animator, graph.base.states[current], machine, graph);
+      driveClock(*animator, graph.base.states[current], machine, graph, animation, deltaTime);
+    }
   return current;
 }
 

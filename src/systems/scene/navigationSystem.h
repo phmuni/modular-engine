@@ -34,7 +34,8 @@
 //
 // Links: entities with a NavLink join two places the ground does not (see navLink.h). They are part of the tile their
 // near end is in; one added, moved, changed or gone has that tile made again. An agent that comes to one leaves the
-// crowd while it is taken across, and is put back in it where it lands.
+// crowd while it is taken across, and is put back in it where it lands. A character that is no agent climbs the ladders
+// among them at the game's word (climb; navigationClimbing.cpp), map or no map.
 
 #include "components/navAgent.h"
 #include "components/navLink.h"
@@ -130,18 +131,29 @@ public:
   glm::vec3 agentVelocity(Entity entity) const;
   // Whether the map has the entity's NavLink with both ends on walkable ground
   bool isLinkConnected(Entity link) const;
-  // The NavLink the agent is crossing (from its "start" to its "end"), -1 for none
+  // The NavLink the agent is crossing (from its "start" to its "end"), or the character is climbing; -1 for none
   Entity agentLink(Entity entity) const;
   // Ends the crossing where the agent is now: how a script that crosses a `manual` link says it is over (an automatic
-  // one is cut short). False when it is not crossing one.
+  // one is cut short), and how a climber lets go. False when it is not on one.
   bool finishLink(Entity entity);
-  // Agents that began or ended a crossing since the last call, in order
+  // The entity, which is no NavAgent, gets on the Climb link at the nearest place of it, no farther than `reach` from
+  // its feet: at either end, or in the middle of a fall. It is carried from then on (see
+  // PhysicsSystem::setCharacterCarried), facing the ladder, until it comes off at an end, lets go (finishLink), leaps
+  // (its controller's `jump`), falls limp, is moved more than a unit away, or the link is gone or off. False when it
+  // cannot: too far, limp, on a link, the ladder is no Climb link or is off, somebody is on that part of it, or it is
+  // at the end a one-way link does not begin from. An agent goes over links on its own: false, with a warning.
+  bool climb(Entity entity, Entity link, float reach);
+  // Up the ladder, down when negative, in units per second, until it is set again; 0 (as it gets on) hangs there
+  void setClimbSpeed(Entity entity, float speed);
+  // Where a climber, or an agent that crosses a Climb link, is on its ladder; nothing for one that is on none
+  std::optional<LadderPlace> climbing(Entity entity) const;
+  // Those that began or ended a crossing or a climb since the last call, in order
   struct LinkEvent {
     Entity agent, link;
     bool started;
   };
   std::vector<LinkEvent> takeLinkEvents() { return std::exchange(m_linkEvents, {}); }
-  // Lets go of every agent crossing a link, with no event, for entities put back as they were before (Stop, undo)
+  // Lets go of everyone on a link, with no event, for entities put back as they were before (Stop, undo)
   void cancelLinks();
   // Agents in the crowd now, and how long the last updateAgents took
   size_t agentCount() const;
@@ -174,6 +186,7 @@ private:
   struct Impl;
 
   PhysicsSystem &m_physics;
+  ComponentManager &m_components;
   std::unique_ptr<Impl> m_impl;
 
   NavigationSettings m_settings;
@@ -205,6 +218,26 @@ private:
   bool settleLinks();
   void queueTileAt(const glm::vec3 &point);
   void crossLink(Entity entity, float deltaTime);
+  bool endCrossing(Entity entity);
+  std::vector<Entity> agentsOn(Entity link) const; // those crossing it
+  std::optional<LadderPlace> agentClimbing(Entity entity) const;
+  // ---- Climbers (navigationClimbing.cpp) ----
+  struct Climber {
+    Entity link = -1;
+    float at = 0.0f;        // along the ladder's way
+    float wanted = 0.0f;    // the speed it was given
+    float speed = 0.0f;     // the one it had in the last update
+    float direction = 0.0f; // past the edge it goes on by itself: 1 to the top, -1 down to the ladder
+    glm::vec3 off{0.0f};    // from its place on the way, as it gets on
+    glm::vec3 last{0.0f};   // where the feet were put last
+  };
+  std::unordered_map<Entity, Climber> m_climbers;
+  void updateClimbers(float deltaTime);
+  bool letGo(Entity entity);
+  std::optional<LadderWay> ladderOf(Entity link) const; // nothing when it cannot be climbed now
+  // Whether somebody else is on the ladder between there and a body's height past `to`. For an agent (`forAgent`) only
+  // climbers count, for agents pass each other; one right where it is counts too, as that one can move away.
+  bool climberInTheWay(Entity self, Entity link, const LadderWay &ladder, float from, float to, bool forAgent) const;
   void finishTiles(bool wait);
   std::vector<std::pair<int, int>> tilesTouching(const glm::vec3 &min, const glm::vec3 &max) const;
 };

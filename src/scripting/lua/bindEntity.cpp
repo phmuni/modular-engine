@@ -177,10 +177,11 @@ NavLink luaToNavLink(const sol::table &table) {
   get("bidirectional", link.bidirectional);
   get("radius", link.radius);
   get("jumpHeight", link.jumpHeight);
+  get("ledge", link.ledge);
   get("duration", link.duration);
   get("manual", link.manual);
   get("enabled", link.enabled);
-  for (float value : {link.to.x, link.to.y, link.to.z, link.radius, link.jumpHeight, link.duration})
+  for (float value : {link.to.x, link.to.y, link.to.z, link.radius, link.jumpHeight, link.ledge, link.duration})
     if (!std::isfinite(value))
       throw sol::error("setNavLink: values must be finite numbers");
   return link;
@@ -497,6 +498,17 @@ void LuaBindings::bindEntity() {
         return link.valid() ? std::optional<GameEntity>(link) : std::nullopt;
       },
       "finishNavLink", &GameEntity::finishNavLink,
+      "climb", [](GameEntity &e, const GameEntity &ladder, Optional<float> reach) {
+        return reach ? e.climb(ladder, *reach) : e.climb(ladder);
+      },
+      "setClimbSpeed", &GameEntity::setClimbSpeed,
+      "climbing", [](const GameEntity &e, sol::this_state lua) -> sol::object {
+        const std::optional<LadderPlace> climb = e.climbing();
+        if (!climb)
+          return sol::nil;
+        return sol::state_view(lua).create_table_with("height", climb->height, "length", climb->length, "speed",
+                                                      climb->speed, "over", climb->over);
+      },
       "canSee",
       [](const GameEntity &e, const GameEntity &target, Optional<sol::table> options) {
         SightOptions sight;

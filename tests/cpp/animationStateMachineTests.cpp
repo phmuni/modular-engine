@@ -402,3 +402,109 @@ TEST_CASE(animator_prefab_round_trip_and_instance_overrides) {
     CHECK_NEAR(loaded.param("speed"), 0.4f, 1e-5f);
   });
 }
+
+// A state's "time": the parameter is the clock
+TEST_CASE(animator_time_by_a_parameter) {
+  const std::string file = testing::tempDir("animator_time") + "/rungs.json";
+  std::ofstream(file) << R"({"params": {"height": "float", "far": "float", "on": "bool"},
+    "states": [{"name": "idle", "clip": "Sway"},
+               {"name": "climb", "clip": "Twist", "time": "height", "speed": 5, "events": [{"name": "rung", "at": 0.5}]},
+               {"name": "lever", "clip": "Twist", "time": "far", "loop": false}],
+    "transitions": [{"from": "idle", "to": "climb", "fade": 0, "when": [{"param": "on"}]},
+                    {"from": "climb", "to": "lever", "fade": 0, "when": [{"param": "on", "op": "false"}]},
+                    {"from": "lever", "to": "idle", "fade": 0, "exitTime": 1}]})";
+  GameEntity entity = engine.create("Tentacle", Desc(kModel));
+  entity.setAnimator(file);
+  const Entity id = entity.id();
+  auto rungs = std::make_shared<int>(0);
+  engine.onAnimationEvent([rungs](const GameEntity &, const AnimationEvent &event) { *rungs += event.name == "rung"; });
+  const auto share = [&engine, id] {
+    const MeshAnimation *animation =
+        engine.getSystemManager().getSystem<ResourceSystem>().getMesh(engine.get<Model>(id).meshHandle).getAnimation();
+    return engine.get<Animator>(id).time / animation->clips[animation->findClip("Twist")].duration;
+  };
+  entity.setParam("height", 7.25f);
+  entity.setParam("on", true);
+  steps.step(10, [entity, share]() mutable {
+    CHECK_EQ(entity.animationState(), std::string("climb"));
+    CHECK_NEAR(share(), 0.25f, 1e-3f); // where it says from the start, and it stays there
+    entity.setParam("height", 7.6f);
+  });
+  steps.step(3, [entity, share, rungs]() mutable {
+    CHECK_NEAR(share(), 0.6f, 1e-3f);
+    CHECK_EQ(*rungs, 1);
+    entity.setParam("height", 7.4f); // back down over the same one
+  });
+  steps.step(3, [entity, share, rungs]() mutable {
+    CHECK_NEAR(share(), 0.4f, 1e-3f);
+    CHECK_EQ(*rungs, 2);
+    entity.setParam("height", 6.95f); // round the loop by the shorter way
+  });
+  steps.step(3, [entity, share, rungs]() mutable {
+    CHECK_NEAR(share(), 0.95f, 1e-3f);
+    CHECK_EQ(*rungs, 2);
+    entity.setParam("height", std::nanf(""));
+  });
+  steps.step(3, [entity, share]() mutable {
+    CHECK_NEAR(share(), 0.95f, 1e-3f);
+    entity.setParam("on", false);
+    entity.setParam("far", 0.3f);
+  });
+  steps.step(3, [entity, share]() mutable {
+    CHECK_EQ(entity.animationState(), std::string("lever"));
+    CHECK_NEAR(share(), 0.3f, 1e-3f);
+    entity.setParam("far", 0.0f); // its very end is no end for it
+  });
+  steps.step(3, [entity]() mutable { entity.setParam("far", 0.8f); });
+  steps.step(3, [entity, share]() mutable {
+    CHECK_NEAR(share(), 0.8f, 1e-3f);
+    entity.setParam("far", 1.0f);
+  });
+  steps.step(3, [entity] { CHECK_EQ(entity.animationState(), std::string("idle")); }); // exitTime goes by it
+}
+
+TEST_CASE(animator_time_needs_a_float_parameter) {
+  AnimationGraph graph;
+  std::string error;
+  const auto parses = [&](const char *text) {
+    return AnimationGraph::parse(nlohmann::json::parse(text), graph, error);
+  };
+  CHECK(!parses(R"({"params": {"on": "bool"}, "states": [{"name": "a", "clip": "Sway", "time": "on"}]})"));
+  CHECK(error.find("\"time\"") != std::string::npos);
+  CHECK(!parses(R"({"states": [{"name": "a", "clip": "Sway", "time": "none"}]})"));
+  CHECK(parses(R"({"params": {"at": "float"}, "states": [{"name": "a", "clip": "Sway", "time": "at"}]})"));
+  CHECK_EQ(graph.base.states[0].timeParam, std::string("at"));
+}
+
+// What leaves a state whose "time" is a parameter goes by the clock again, and the pose it leaves stays as it was
+TEST_CASE(animator_time_by_a_parameter_ends_with_its_state) {
+  const std::string file = testing::tempDir("animator_time_end") + "/rungs.json";
+  std::ofstream(file) << R"({"params": {"height": "float", "off": "bool"},
+    "states": [{"name": "climb", "clip": "Twist", "time": "height"}, {"name": "idle", "clip": "Sway"}],
+    "transitions": [{"from": "climb", "to": "idle", "fade": 0.5, "when": [{"param": "off"}]}]})";
+  GameEntity left = engine.create("Left", Desc(kModel)), played = engine.create("Played", Desc(kModel)),
+             same = engine.create("Same", Desc(kModel));
+  for (GameEntity entity : {left, played, same})
+    entity.setAnimator(file);
+  steps.step(5, [left, played, same]() mutable {
+    left.setParam("height", 0.4f); // a jump of the clip in the last frame of the state
+    played.play("Sway", 0.0f);
+    same.play("Twist", 0.0f);
+  });
+  steps.step(1, [left]() mutable { left.setParam("off", true); });
+  auto from = std::make_shared<float>(0.0f);
+  steps.step(1, [&engine, left, from] {
+    const Animator &animator = engine.get<Animator>(left.id());
+    CHECK_EQ(animator.fadeFrom, std::string("Twist"));
+    CHECK_EQ(animator.fadeFromSpeed, 0.0f);
+    CHECK_NEAR(animator.speed, 1.0f, 1e-5f);
+    *from = animator.fadeFromTime;
+  });
+  steps.step(15, [&engine, left, played, same, from] {
+    CHECK_NEAR(engine.get<Animator>(left.id()).fadeFromTime, *from, 1e-5f);
+    for (const GameEntity &entity : {left, played, same}) {
+      CHECK_NEAR(engine.get<Animator>(entity.id()).speed, 1.0f, 1e-5f);
+      CHECK(engine.get<Animator>(entity.id()).time > 0.1f);
+    }
+  });
+}

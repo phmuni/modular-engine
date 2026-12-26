@@ -38,6 +38,9 @@ void GameEntity::play(const std::string &clip, float fadeSeconds, bool loop, con
   animator->loop = loop;
   animator->playing = true;
   if (same) {
+    if (animator->driven) // by a state's "time" parameter until now
+      animator->speed = 1.0f;
+    animator->driven = false;
     animator->rootMotion = rootMotion;
     return; // already playing it: keep going rather than restart
   }

@@ -46,7 +46,7 @@ An animation event of the entity's state machine (see docs/animation.md of the e
 
 ### `onNavLink(self: Entity, link: Entity?, phase: "start"|"end")`
 
-The entity, a NavAgent, came to a NavLink and leaves the ground (`phase` "start"), or is over it ("end"): play the animation here. `link` is the link's entity, nil if it is gone. Over a `manual` link the script sets self.position from "start" on (neither gravity nor `move` moves it), and calls self:finishNavLink() when it is there.
+The entity, a NavAgent, came to a NavLink and leaves the ground (`phase` "start"), or is over it ("end"): play the animation here. `link` is the link's entity, nil if it is gone. Over a `manual` link the script sets self.position from "start" on (neither gravity nor `move` moves it), and calls self:finishNavLink() when it is there. One that is no agent hears the same as it gets on and off a ladder (self:climb).
 
 ### `onPairEnded(self: Entity, other: Entity?, broken: boolean)`
 

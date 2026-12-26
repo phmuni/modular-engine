@@ -156,6 +156,15 @@ bool parseStates(const json &list, const std::map<std::string, AnimationGraph::P
     if (item.contains("loop"))
       state.loop = floatOf(item, "loop", 1.0f) != 0.0f;
     state.reference = textOf(item, "reference");
+    if (item.contains("time")) {
+      state.timeParam = textOf(item, "time");
+      auto param = params.find(state.timeParam);
+      if (param == params.end() || param->second.type != AnimationGraph::ParamType::Float) {
+        error = "state \"" + state.name + "\": the \"time\" needs a float parameter, \"" + state.timeParam +
+                "\" is not one";
+        return false;
+      }
+    }
     if (item.contains("blend")) {
       const json &blend = item["blend"];
       const json &names = blend.is_object() && blend.contains("param") ? blend["param"] : json();

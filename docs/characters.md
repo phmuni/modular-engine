@@ -278,7 +278,7 @@ enemy:setHurtboxEnabled("lowerarm.l", false)           -- behind the shield: the
 stamina, poise and moves that commit. `./bin/engine scene ../examples/assets/games/duel/scenes/arena.json` is the practice
 arena (`arena_group.json` has three guards, one of each kind, `arena_boss.json` the boss), `scenes/map.json` the level with its
 three streamed areas, whose guards differ only by their script's properties, and the boss in the cathedral's chapel. WASD walks, Shift runs, the left mouse button attacks (behind a guard, or before one whose shield gave way, it is a stab that does far more; F, or Shift with it, the heavy one), the right one
-blocks, Space dodges, Tab or the middle button locks on, E lights a bonfire, rests at it and walks through a boss's fog; a gamepad works too ([`input.json`](../examples/assets/games/duel/input.json)).
+blocks, Space dodges, Tab or the middle button locks on, E lights a bonfire, rests at it, walks through a boss's fog and climbs a ladder (W and S on it, Space lets go); a gamepad works too ([`input.json`](../examples/assets/games/duel/input.json)).
 
 The rules are Lua modules in [`scripts/combat/`](../examples/assets/games/duel/scripts/combat), each of which knows as little as it can:
 
@@ -301,5 +301,6 @@ it is still lying there after its area is streamed out and in; the guards have `
 `save.respawn()`, called when the player rests or dies, forgets it for all of them, loaded or not. The boss has no `"respawn"`: beaten, it is gone from the slot for good.
 
 What the player can use with E is any entity tagged `usable` with a `prompt` and a `use` function: a bonfire
-(`bonfire.lua`), or the fog in a boss's doorway (`world/fog_gate.lua`), which wakes the boss, closes behind the player and lifts
-when the boss is dead.
+(`bonfire.lua`), the fog in a boss's doorway (`world/fog_gate.lua`), which wakes the boss, closes behind the player and lifts
+when the boss is dead, or a [ladder](navigation.md#ladders) (`world/ladder.lua`, in the arena), which guards come up too. A
+blow that staggers whoever is on it knocks them off.

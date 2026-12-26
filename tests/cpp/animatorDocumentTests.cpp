@@ -145,6 +145,18 @@ TEST_CASE(animator_param_rename_updates_conditions_and_blend) {
   CHECK(!doc.renameParam("speed", "pace", error)); // the old name is gone
 }
 
+TEST_CASE(animator_param_that_is_a_states_time_is_followed_and_held) {
+  TempDir dir;
+  AnimatorDocument doc;
+  CHECK(openFile(doc, dir.file("m.json", R"({"params": {"height": "float"},
+    "states": [{"name": "climb", "clip": "Climb", "time": "height"}]})")));
+  std::string error;
+  CHECK(!doc.deleteParam("height", error));
+  CHECK(error.find("time of state") != std::string::npos);
+  CHECK(doc.renameParam("height", "rungs", error));
+  CHECK_EQ(doc.statesOf("base")[0]["time"].get<std::string>(), std::string("rungs"));
+}
+
 // A blend by two parameters: either is followed by a rename and holds back a delete, and the clips keep their places
 TEST_CASE(animator_blend_by_two_parameters_is_edited) {
   (void)engine;

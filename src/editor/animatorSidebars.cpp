@@ -225,8 +225,10 @@ private:
       drawBlend((*state)["blend"]);
     else
       drawClip(*state);
+    drawTime(*state);
     float speed = state->value("speed", 1.0f);
-    if (ImGui::DragFloat("Speed##state", &speed, 0.01f) && speed != state->value("speed", 1.0f)) {
+    if (!state->contains("time") && ImGui::DragFloat("Speed##state", &speed, 0.01f) &&
+        speed != state->value("speed", 1.0f)) {
       (*state)["speed"] = speed;
       doc.touch();
     }
@@ -246,6 +248,28 @@ private:
     ImGui::Separator();
     if (ImGui::SmallButton("Delete state##state") && report(doc.deleteState(layer, view.name, error), error))
       view.selection = AnimatorView::Selection::None;
+  }
+
+  // What moves the clip on: the clock, or a parameter that says where in it to be
+  void drawTime(json &state) {
+    const std::string now = state.value("time", std::string());
+    if (ImGui::BeginCombo("Time##state", now.empty() ? "(the clock)" : now.c_str())) {
+      std::vector<std::string> choices = floatParams();
+      choices.insert(choices.begin(), std::string());
+      for (const std::string &name : choices)
+        if (ImGui::Selectable(name.empty() ? "(the clock)" : name.c_str(), name == now) && name != now) {
+          if (name.empty())
+            state.erase("time");
+          else
+            state["time"] = name;
+          doc.touch();
+        }
+      ImGui::EndCombo();
+    }
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip(
+          "A float parameter that says where in the clip it is, in clips: 0.5 is halfway, 1.5 the same\n"
+          "a lap later. For what follows a distance: a ladder, a door, a lever. Speed does not count then.");
   }
 
   void chooseBlend(json &state) {

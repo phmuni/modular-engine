@@ -245,6 +245,11 @@ private:
                   float fadeSeconds);
   void enterLayerState(Entity entity, AnimationStateMachine &machine, const AnimationGraph &graph, int layerIndex,
                        int state, float fadeSeconds);
+  // For a state with a `timeParam`: sets the playback's speed so that this frame takes its clock to where the parameter
+  // says (round a loop by the shorter way), so events, root motion and a fade see an ordinary move. With a `deltaTime`
+  // of 0 it is put there.
+  static void driveClock(Animator &playback, const AnimationGraph::State &state, const AnimationStateMachine &machine,
+                         const AnimationGraph &graph, const MeshAnimation *animation, float deltaTime);
   // Runs the machine; returns the index of the base state it is in afterwards (-1 when its file did not load), and
   // gives the definition it ran with to `held`
   int runMachine(Entity entity, AnimationStateMachine &machine, float deltaTime,

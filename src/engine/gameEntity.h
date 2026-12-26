@@ -295,10 +295,23 @@ public:
   // NavLink (components/navLink.h): agents jump, climb or walk from this entity to `to` where the ground does not lead.
   // setNavLink adds or replaces it. On an agent, navLink is the link's entity while it crosses one (none: valid() is
   // false), and finishNavLink ends the crossing where the agent is: a script does when it is over a `manual` link.
+  // On a character that climbs one, navLink is its ladder and finishNavLink lets go of it.
   void setNavLink(const NavLink &link);
   void removeNavLink();
   GameEntity navLink() const;
   bool finishNavLink();
+  // For a character that is no NavAgent, the player's: gets on the ladder (an entity with a Climb NavLink) at the
+  // nearest place of it, at most `reach` from its feet: at its foot, from the top or in the middle of a fall. Then
+  // setClimbSpeed takes it up, or down when negative, in units per second (it stays set; 0 as it gets on), and it
+  // comes off by itself at either end. Meanwhile `move` does nothing, gravity does not pull it and it faces the ladder;
+  // jump leaps off, finishNavLink lets go, and Engine::onNavLink tells of the start and the end. False when it cannot
+  // now: too far, limp, in a pair, on a link, the ladder is off, or somebody is on that part of it.
+  bool climb(const GameEntity &ladder, float reach = 1.5f);
+  void setClimbSpeed(float speed);
+  // Where it is on the ladder, for its animation: `height` of `length` along it, the speed it goes at (0 when somebody
+  // is in the way), and `over`, while it gets on or goes over the edge at the top, by itself. Nothing when on none.
+  // An agent on its way over a Climb link has it too.
+  std::optional<LadderPlace> climbing() const;
 
   // Behavior tree (docs/ai.md): the file that decides what it does ("ai/guard.behavior.json"; "" takes it off).
   // Another file, or enableBehavior(false), ends what it was doing, telling its actions; enabled again, it begins from

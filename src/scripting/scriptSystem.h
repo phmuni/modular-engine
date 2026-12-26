@@ -78,8 +78,8 @@ public:
   // Tells the entity's script (onAnimationEvent(self, name, phase, layer), phase "fire", "begin" or "end") of an
   // animation event of its state machine
   void animationEvent(Entity entity, const AnimationEvent &event);
-  // The entity, a NavAgent, starts or ends its way over a NavLink: onNavLink(self, link, "start" or "end") on its
-  // script
+  // The entity starts or ends its way over a NavLink, as an agent or climbing it: onNavLink(self, link, "start" or
+  // "end") on its script
   void navLink(Entity entity, Entity link, bool started);
   // A pair the entity was in is over: onPairEnded(self, other, broken) on its script
   void pairEnded(Entity entity, Entity other, bool broken);

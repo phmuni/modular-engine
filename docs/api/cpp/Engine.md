@@ -248,7 +248,7 @@ void onAnimationEvent(std::function<void(const GameEntity &, const AnimationEven
 
 ### `onNavLink`
 
-Calls `listener` when an agent starts (true) or ends (false) its way over a NavLink: the agent and the link's entity (which may be gone by the end). Lua scripts get onNavLink(self, link, "start" or "end").
+Calls `listener` when an agent starts (true) or ends (false) its way over a NavLink, or a character gets on or off a ladder (GameEntity::climb): it and the link's entity (which may be gone by the end). Lua scripts get onNavLink(self, link, "start" or "end").
 
 ```cpp
 void onNavLink(std::function<void(const GameEntity &agent, const GameEntity &link, bool started)> listener);

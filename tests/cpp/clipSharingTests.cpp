@@ -88,7 +88,7 @@ TEST_CASE(shared_clips_are_the_same_on_the_same_skeleton) {
   MeshAnimation bare = *knight;
   bare.clips.clear();
   const ClipSharing::Result result = ClipSharing::add(bare, *knight);
-  CHECK_EQ(result.added, 21);
+  CHECK_EQ(result.added, 22);
   CHECK_EQ(result.bones, result.animatedBones);
   for (const AnimationClip &clip : knight->clips) {
     CHECK_EQ(bare.clips[bare.findClip(clip.name)].duration, clip.duration);
@@ -205,9 +205,9 @@ TEST_CASE(shared_clips_added_to_a_model_play) {
       ->clips.clear();
   CHECK(hero.clips().empty());
   CHECK(hero.addClips(kKnight));
-  CHECK_EQ(twin.clips().size(), size_t(21));
+  CHECK_EQ(twin.clips().size(), size_t(22));
   CHECK(hero.addClips(kKnight)); // again: nothing new
-  CHECK_EQ(hero.clips().size(), size_t(21));
+  CHECK_EQ(hero.clips().size(), size_t(22));
   hero.play("Running_A", 0.0f);
   steps.step(20, [=, &engine] {
     const std::vector<glm::mat4> *globals =

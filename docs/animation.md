@@ -102,7 +102,11 @@ parameters (`speed`, `grounded`, a `jump` trigger) instead of calling `play` at 
   parameter: `clips` is a list of `{ "clip", "at" }`, and between two neighbours the two clips are mixed by where the value
   falls (one clip alone beyond the ends). A blend's clips play in step, whatever their lengths. A clip's own `speed` (1, above
   0) makes it go faster in the mix: the same walk can be there twice, at its own pace and quicker. Two parameters make a
-  [blend in every direction](#walking-in-every-direction). A state also has `speed` (1) and `loop` (true).
+  [blend in every direction](#walking-in-every-direction). A state also has `speed` (1) and `loop` (true). With
+  `"time": "<a float parameter>"` the parameter says where in the clip it is, instead of the clock: 0.5 is halfway, 1.5 the
+  same a lap later when it loops, and going down plays it backward. It is for what follows a distance and not the time: hands
+  on a ladder's rungs (`self:climbing().height / rise`), a lever, a door. Events and transitions' `exitTime` go by it too, and
+  `speed` does not count.
 - **`transitions`** (checked in order, at most one fires per frame): `from` a state name or `"any"` (default; it never
   restarts the state it is in), `to`, `fade` seconds (0.2), `exitTime` (the share of the state's clip played before it may
   fire, 1 is the end; a transition with neither `exitTime` nor `when` waits for 1), and `when`, a list of conditions that
